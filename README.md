@@ -394,3 +394,7 @@ The tests: `context_test` (what the parser accepts and refuses, with positions),
 `VERSION` and `eider.toml` hold this package's version (semver). Before 1.0 its MAJOR.MINOR
 follows the Eider toolchain it goes with (`eider = "0.10"`) and its PATCH is its own;
 `CHANGELOG.md` lists the changes.
+
+## Licence
+
+Copyright 2026 klxdev. Licensed under the [Apache License, Version 2.0](LICENSE).
