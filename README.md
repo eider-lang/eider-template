@@ -23,7 +23,7 @@
 
 ```sh
 eider new pages && cd pages
-eider add template --git https://github.com/klxdev/eider-template.git --version 0.11.0
+eider add template --git https://github.com/eider-lang/eider-template.git --version 0.11.1
 ```
 
 It needs no grant. Then `import template`, and put `@[derive(TemplateData)]` on the types a template reads.
