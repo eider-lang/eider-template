@@ -7,7 +7,7 @@
 //!
 //!     let html = PAGE.render(Page(title, items))?
 //!
-//! A template is HTML with three kinds of tags (README.md has the whole syntax):
+//! A template is HTML with three kinds of tags (docs/reference.md has the whole syntax):
 //!
 //!     {{ user.name }}                         a value
 //!     {% if user.admin %} .. {% else %} .. {% end %}
@@ -28,7 +28,7 @@
 //! `/` that may start a regular expression, say) it refuses the values that follow. A value in
 //! a place where no escaping is known to be safe is an error of the template, with its line
 //! and column: a tag or attribute name, a template literal, a selector, `url(..)`, and the
-//! others README.md lists. `{% if %}` and `{% for %}` must leave the HTML in the place where
+//! others docs/reference.md lists. `{% if %}` and `{% for %}` must leave the HTML in the place where
 //! they began, so the place of a value never depends on the data.
 //!
 //! Data is a `Value` (text, numbers, lists, records). A type gets there through the trait
