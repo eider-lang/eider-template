@@ -367,7 +367,7 @@ In your package's `eider.toml`:
 ```toml
 [deps.template]
 git = "https://github.com/klxdev/eider-template.git"
-version = "0.10.2"
+version = "0.11.0"
 # pure: granted nothing (no `uses`)
 ```
 
@@ -383,7 +383,7 @@ EIDER_TOOLCHAIN=../eider-lang sh scripts/test.sh   # the same, against an eider-
 
 The scripts use the toolchain [`eider`](https://github.com/klxdev/eider-lang/blob/main/docs/site/tooling/eider.md)
 picks: `$EIDER_TOOLCHAIN` (an installed toolchain's directory, or an eider-lang checkout for
-unreleased work), else the installed release for `eider.toml`'s `eider = "0.10"`. The toolchain's
+unreleased work), else the installed release for `eider.toml`'s `eider = "0.11"`. The toolchain's
 `VERSION` must have this package's MAJOR.MINOR, else they stop with exit 2 and say which
 release to use.
 
@@ -392,7 +392,7 @@ The tests: `context_test` (what the parser accepts and refuses, with positions),
 ## Versions
 
 `VERSION` and `eider.toml` hold this package's version (semver). Before 1.0 its MAJOR.MINOR
-follows the Eider toolchain it goes with (`eider = "0.10"`) and its PATCH is its own;
+follows the Eider toolchain it goes with (`eider = "0.11"`) and its PATCH is its own;
 `CHANGELOG.md` lists the changes.
 
 ## Licence
