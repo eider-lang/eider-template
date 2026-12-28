@@ -1,6 +1,6 @@
 # eider-template
 
-HTML templates for [Eider](https://github.com/klxdev/eider-lang) whose values are escaped for the place they appear in. Pure Eider; it needs no capability and has no dependencies beyond the toolchain's `core` and `std`.
+HTML templates for [Eider](https://github.com/eider-lang/eider-lang) whose values are escaped for the place they appear in. Pure Eider; it needs no capability and has no dependencies beyond the toolchain's `core` and `std`.
 
 - **Escaping is decided by the parser, not by the author.** The parser follows the HTML around every `{{ value }}` (which element, which attribute, inside which quotes) and picks the escaping when the template is parsed: element text, a quoted or unquoted attribute value, a whole URL (scheme allow-list), one part of a URL, a string or a whole value in a `<script>` or an event handler, a declaration's value or a string in a `<style>` or a `style` attribute, a comment.
 - **A value where no escaping is known to be safe is an error of the template**, with its line and column: in a tag or attribute name, in a template literal or after a regular expression in a script, in a CSS selector or `url(..)`, and the others listed under [What is refused](#what-is-refused).
@@ -381,7 +381,7 @@ sh scripts/test.sh      # build, then run tests/*.ei against their .out files
 EIDER_TOOLCHAIN=../eider-lang sh scripts/test.sh   # the same, against an eider-lang checkout
 ```
 
-The scripts use the toolchain [`eider`](https://github.com/klxdev/eider-lang/blob/main/docs/site/tooling/eider.md)
+The scripts use the toolchain [`eider`](https://github.com/eider-lang/eider-lang/blob/main/docs/site/tooling/eider.md)
 picks: `$EIDER_TOOLCHAIN` (an installed toolchain's directory, or an eider-lang checkout for
 unreleased work), else the installed release for `eider.toml`'s `eider = "0.11"`. The toolchain's
 `VERSION` must have this package's MAJOR.MINOR, else they stop with exit 2 and say which
