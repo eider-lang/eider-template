@@ -42,6 +42,7 @@
 //! case) to find every place that does it.
 
 import template.escape
+import std.ioerror
 import std.stream
 import std.time
 
@@ -4028,10 +4029,10 @@ fn cond_holds(sc: Scope, c: Cond) -> Result[bool, String] {
 type NoWriter = { n: u8 }
 
 impl stream.Writer for NoWriter {
-    fn write(inout self, data: List[u8]) -> Result[usize, stream.Error] { Ok(data.len()) }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, stream.Error] { Ok(data.len()) }
-    fn flush(inout self) -> Result[(), stream.Error] { Ok(()) }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), stream.Error] { Ok(()) }
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] { Ok(data.len()) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] { Ok(data.len()) }
+    fn flush(inout self) -> Result[(), ioerror.Error] { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] { Ok(()) }
 }
 
 /// How much output `render_to` collects before it writes it.

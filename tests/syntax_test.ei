@@ -2,6 +2,7 @@
 // and render_to (output to a writer). Each line is a label and what was written, or the error.
 
 import template
+import std.ioerror
 import std.stream
 import std.time
 
@@ -55,9 +56,9 @@ fn set(label: str, page: str, sources: List[template.Source]) uses io {
 type Slow = { data: List[u8], calls: usize, fail_after: usize }
 
 impl stream.Writer for Slow {
-    fn write(inout self, data: List[u8]) -> Result[usize, stream.Error] {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] {
         self.calls += 1
-        if self.fail_after > 0 && self.calls > self.fail_after { return Err(stream.error(stream.Other, "disk full")) }
+        if self.fail_after > 0 && self.calls > self.fail_after { return Err(ioerror.new(ioerror.Other, "disk full")) }
         let mut n: usize = 0
         for b in data {
             if n < 7 {
@@ -67,9 +68,9 @@ impl stream.Writer for Slow {
         }
         Ok(n)
     }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, stream.Error] { self.write(data) }
-    fn flush(inout self) -> Result[(), stream.Error] { Ok(()) }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), stream.Error] { Ok(()) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] { self.write(data) }
+    fn flush(inout self) -> Result[(), ioerror.Error] { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] { Ok(()) }
 }
 
 fn main() uses io {

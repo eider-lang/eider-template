@@ -13,6 +13,7 @@
 // that has no value in a place that is read differently still parses.
 
 import template
+import std.ioerror
 import std.stream
 import std.time
 
@@ -51,15 +52,15 @@ fn t3(label: str, main: str, part: str, base: str) uses io {
 type Drip = { got: List[u8], calls: usize }
 
 impl stream.Writer for Drip {
-    fn write(inout self, data: List[u8]) -> Result[usize, stream.Error] {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] {
         self.calls += 1
         if data.len() == 0 { return Ok(0) }
         self.got.push(data[0])
         Ok(1)
     }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, stream.Error] { self.write(data) }
-    fn flush(inout self) -> Result[(), stream.Error] { Ok(()) }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), stream.Error] { Ok(()) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] { self.write(data) }
+    fn flush(inout self) -> Result[(), ioerror.Error] { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] { Ok(()) }
 }
 
 fn main() uses io {
