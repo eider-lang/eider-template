@@ -3,10 +3,9 @@
 eider-template's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
-## Unreleased
+## 0.12.0
 
 - For Eider 0.12: goes with the typed errors of its standard library (`stream.Error` is `ioerror.Error` there).
-
 
 ## 0.11.1
 

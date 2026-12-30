@@ -293,5 +293,5 @@ Expressions and filters beyond the five; `{% elif %}` (write `{% else if %}`); e
 
 ## Toolchain notes
 
-- Wrap the check around the parse in **one** constant (`must_check[T](must_parse(..))`), as in the README's example. With two constants, when the first fails Eider 0.10.2 stops with `index out of bounds (eiderc/interp.ei:415)` instead of printing the template's error (a compiler bug: a `comptime` constant that reads a failed structured one). Eider 0.11.2 printed the template's error when this was tried again.
+- Wrap the check around the parse in **one** constant (`must_check[T](must_parse(..))`), as in the README's example. With two constants, when the first fails Eider 0.10.2 stops with `index out of bounds (eiderc/interp.ei:415)` instead of printing the template's error (a compiler bug: a `comptime` constant that reads a failed structured one). Eider 0.12.2 printed the template's error when this was tried again.
 - The line number at the end of a compile-time message (`template/template.ei:3701`) is the place of the trap in this library, not in the template; the template's place is the `line:col:` at the start of the message.
