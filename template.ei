@@ -50,10 +50,10 @@ import std.time
 
 /// What is wrong with a template, and where: the template's name in its set, the line and
 /// the column (both from 1, the column in bytes; 0 when the error has no place).
-pub type Error = { template: String, line: u32, col: u32, msg: String }
+type Error = { template: String, line: u32, col: u32, msg: String }
 
 /// `name:line:col: message`.
-pub fn error_text(e: Error) -> String {
+fn error_text(e: Error) -> String {
     let mut s = String.from("")
     if e.template.len() > 0 {
         s.append(e.template)
@@ -69,15 +69,15 @@ pub fn error_text(e: Error) -> String {
 
 /// HTML that is written to the output as it is, without escaping. Whoever makes one vouches
 /// for its content: it must not contain anything an attacker chose.
-pub type TrustedHtml = { html: String }
+type TrustedHtml = { html: String }
 
 /// Marks `html` as trusted markup. The only way around escaping; keep the calls few and
 /// reviewable.
-pub fn trusted_html(html: String) -> TrustedHtml { TrustedHtml(html) }
+fn trusted_html(html: String) -> TrustedHtml { TrustedHtml(html) }
 
 /// What a template reads. `Null` is an absent `Option`; it prints as nothing and is false.
 /// `Trusted` is the content of a `TrustedHtml`.
-pub type Value =
+type Value =
     | Null
     | Bool(b: bool)
     | Int(n: i64)
@@ -88,18 +88,18 @@ pub type Value =
     | Record(fields: List[Field])
 
 /// One named member of a `Record`.
-pub type Field = { name: String, value: Value }
+type Field = { name: String, value: Value }
 
 /// What `TemplateData.probe` finds at a path: nothing (`at` is the index of the segment that does not
 /// exist), something printable, trusted HTML, a list, a record, or something only known when
 /// the template runs (a hand-built `Value`).
-pub type Kind = | KMissing(at: usize) | KScalar | KTrusted | KList | KRecord | KAny
+type Kind = | KMissing(at: usize) | KScalar | KTrusted | KList | KRecord | KAny
 
 /// A type whose values a template can read. Derive it for a record (its fields become the
 /// names the template uses) or an enum (it becomes the text of the variant's name; payloads
 /// are not visible): `@[derive(TemplateData)]`. Every field's type must be `TemplateData` too.
 @[derive]
-pub trait TemplateData {
+trait TemplateData {
     /// The value as the template sees it.
     fn value(self) -> Value {
         comptime if is_enum_type[Self] {
@@ -132,9 +132,9 @@ pub trait TemplateData {
 }
 
 /// `F.probe(path, at)`, for a type that is only known as a field's.
-pub fn probe_of[F: TemplateData](path: List[String], at: usize) -> Kind { F.probe(path, at) }
+fn probe_of[F: TemplateData](path: List[String], at: usize) -> Kind { F.probe(path, at) }
 
-fn leaf(k: Kind, path: List[String], at: usize) -> Kind {
+private fn leaf(k: Kind, path: List[String], at: usize) -> Kind {
     if at >= path.len() { k } else { KMissing(at) }
 }
 
@@ -183,7 +183,7 @@ impl TemplateData for u32 {
     fn probe(path: List[String], at: usize) -> Kind { leaf(KScalar, path, at) }
 }
 
-fn big(n: u64) -> Value {
+private fn big(n: u64) -> Value {
     // an i64 when it fits; the decimal text of a larger number
     if n <= 9223372036854775807 { Int(n as i64) } else { Text("{n}") }
 }
@@ -261,51 +261,51 @@ impl[V: TemplateData] TemplateData for Map[String, V] {
 // ---------------------------------------------------------------- the parsed template
 
 /// A dotted name in a tag (`user.name`; no segments: `.`, the data itself) and where it is.
-type Path = { segs: List[String], line: u32, col: u32 }
+private type Path = { segs: List[String], line: u32, col: u32 }
 
 /// One filter of `{{ name | filter }}`: `kind` is one of the FL_ constants, `arg` the text of
 /// `default "text"`.
-type Filter = { kind: u8, arg: String }
+private type Filter = { kind: u8, arg: String }
 
-const FL_UPPER: u8 = 1
-const FL_LOWER: u8 = 2
-const FL_TRIM: u8 = 3
-const FL_DEFAULT: u8 = 4
-const FL_LENGTH: u8 = 5
+private const FL_UPPER: u8 = 1
+private const FL_LOWER: u8 = 2
+private const FL_TRIM: u8 = 3
+private const FL_DEFAULT: u8 = 4
+private const FL_LENGTH: u8 = 5
 
-type Expr = | PathExpr(p: Path) | Literal(s: String) | Piped(p: Path, fs: List[Filter])
+private type Expr = | PathExpr(p: Path) | Literal(s: String) | Piped(p: Path, fs: List[Filter])
 
 /// `[not] path [== "lit" | != "lit"]`; `cmp` is 0 (truth), 1 (==) or 2 (!=).
-type Cond = { negate: bool, path: Path, cmp: u8, lit: String }
+private type Cond = { negate: bool, path: Path, cmp: u8, lit: String }
 
 // how a value is escaped
-const CTX_TEXT: u8 = 1
-const CTX_ATTR: u8 = 2
-const CTX_URL: u8 = 3
-const CTX_URL_PART: u8 = 4
-const CTX_JS_STR: u8 = 5         // inside a string literal of a <script> (JavaScript or JSON)
-const CTX_JS_VAL: u8 = 6         // a whole value in the code of a <script>: written as JSON
-const CTX_JSON_VAL: u8 = 7       // the same in a <script type="application/json">
-const CTX_CSS_STR: u8 = 8        // inside a string of a declaration's value in a <style>
-const CTX_CSS_VAL: u8 = 9        // (part of) a declaration's value in a <style>
-const CTX_ATTR_UNQ: u8 = 10      // inside an unquoted attribute value, after other text
-const CTX_ATTR_UNQ_WHOLE: u8 = 11 // a whole unquoted attribute value
-const CTX_URL_UNQ: u8 = 12       // a whole unquoted URL attribute value
-const CTX_COMMENT: u8 = 13       // inside an HTML comment
-const CTX_JS_STR_ATTR: u8 = 14   // the script and style places again, inside a quoted attribute
-const CTX_JS_VAL_ATTR: u8 = 15   // (an event handler, `style`): the result is then escaped as
-const CTX_CSS_STR_ATTR: u8 = 16  // an attribute value
-const CTX_CSS_VAL_ATTR: u8 = 17
-const CTX_PAINT: u8 = 18         // a value of `fill`, `stroke`, `filter` and the like: checked for `url(..)`
-const CTX_PAINT_ARG: u8 = 19     // the same inside brackets the template wrote (`url(#{{ id }})`)
+private const CTX_TEXT: u8 = 1
+private const CTX_ATTR: u8 = 2
+private const CTX_URL: u8 = 3
+private const CTX_URL_PART: u8 = 4
+private const CTX_JS_STR: u8 = 5         // inside a string literal of a <script> (JavaScript or JSON)
+private const CTX_JS_VAL: u8 = 6         // a whole value in the code of a <script>: written as JSON
+private const CTX_JSON_VAL: u8 = 7       // the same in a <script type="application/json">
+private const CTX_CSS_STR: u8 = 8        // inside a string of a declaration's value in a <style>
+private const CTX_CSS_VAL: u8 = 9        // (part of) a declaration's value in a <style>
+private const CTX_ATTR_UNQ: u8 = 10      // inside an unquoted attribute value, after other text
+private const CTX_ATTR_UNQ_WHOLE: u8 = 11 // a whole unquoted attribute value
+private const CTX_URL_UNQ: u8 = 12       // a whole unquoted URL attribute value
+private const CTX_COMMENT: u8 = 13       // inside an HTML comment
+private const CTX_JS_STR_ATTR: u8 = 14   // the script and style places again, inside a quoted attribute
+private const CTX_JS_VAL_ATTR: u8 = 15   // (an event handler, `style`): the result is then escaped as
+private const CTX_CSS_STR_ATTR: u8 = 16  // an attribute value
+private const CTX_CSS_VAL_ATTR: u8 = 17
+private const CTX_PAINT: u8 = 18         // a value of `fill`, `stroke`, `filter` and the like: checked for `url(..)`
+private const CTX_PAINT_ARG: u8 = 19     // the same inside brackets the template wrote (`url(#{{ id }})`)
 
 /// Whether the place takes a whole value as JSON (lists and records too).
-fn ctx_is_json(ctx: u8) -> bool { ctx == CTX_JS_VAL || ctx == CTX_JSON_VAL || ctx == CTX_JS_VAL_ATTR }
+private fn ctx_is_json(ctx: u8) -> bool { ctx == CTX_JS_VAL || ctx == CTX_JSON_VAL || ctx == CTX_JS_VAL_ATTR }
 
 /// The places that existed in 0.10.0 (their messages name "an attribute").
-fn ctx_is_old(ctx: u8) -> bool { ctx <= CTX_URL_PART || ctx == CTX_PAINT || ctx == CTX_PAINT_ARG }
+private fn ctx_is_old(ctx: u8) -> bool { ctx <= CTX_URL_PART || ctx == CTX_PAINT || ctx == CTX_PAINT_ARG }
 
-type Node =
+private type Node =
     | Lit(text: String)
     | Print(e: Expr, ctx: u8, line: u32, col: u32)
     | If(c: Cond, yes: List[Node], no: List[Node])
@@ -314,123 +314,123 @@ type Node =
     | Block(name: String, body: List[Node], line: u32, col: u32)
     | Super(line: u32, col: u32)
 
-type Unit = { name: String, nodes: List[Node], parent: String, parent_line: u32, parent_col: u32 }
+private type Unit = { name: String, nodes: List[Node], parent: String, parent_line: u32, parent_col: u32 }
 
 /// Templates that can include and extend each other, parsed, checked and linked.
-pub type Set = { units: List[Unit] }
+type Set = { units: List[Unit] }
 
 /// One template (a set of one, named `main`).
-pub type Template = { set: Set }
+type Template = { set: Set }
 
 /// A template's name in a set and its text.
-pub type Source = { name: String, text: String }
+type Source = { name: String, text: String }
 
 /// A `Source` from literals (or from `embed("file")` in a `comptime` constant).
-pub fn source(name: str, text: str) -> Source { Source(String.from(name), String.from(text)) }
+fn source(name: str, text: str) -> Source { Source(String.from(name), String.from(text)) }
 
 // ---------------------------------------------------------------- following the HTML
 
-const M_TEXT: u8 = 0
-const M_TAG_OPEN: u8 = 1       // after `<`
-const M_END_OPEN: u8 = 2       // after `</`
-const M_TAG_NAME: u8 = 3
-const M_IN_TAG: u8 = 4         // between attributes
-const M_ATTR_NAME: u8 = 5
-const M_AFTER_NAME: u8 = 6     // after an attribute name and white space
-const M_BEFORE_VALUE: u8 = 7   // after `=`
-const M_VALUE_DQ: u8 = 8
-const M_VALUE_SQ: u8 = 9
-const M_VALUE_UNQ: u8 = 10
-const M_COMMENT: u8 = 11
-const M_DECL: u8 = 12          // `<!doctype ..>`, `<?..>`, `</3..>`: up to the next `>`
-const M_RAW: u8 = 13           // the content of script, style and the other raw text elements
-const M_RCDATA: u8 = 14        // the content of title and textarea
-const M_STRICT: u8 = 15        // in a tag, after a conditional attribute: white space or `>` must follow
-const M_BANG: u8 = 16          // after `<!`
-const M_AFTER_UNQ: u8 = 17     // after a value that is a whole unquoted attribute value: white space or `>` must follow
-const M_CDATA: u8 = 18         // `<![CDATA[ .. ]]>` in <svg> or <math>
+private const M_TEXT: u8 = 0
+private const M_TAG_OPEN: u8 = 1       // after `<`
+private const M_END_OPEN: u8 = 2       // after `</`
+private const M_TAG_NAME: u8 = 3
+private const M_IN_TAG: u8 = 4         // between attributes
+private const M_ATTR_NAME: u8 = 5
+private const M_AFTER_NAME: u8 = 6     // after an attribute name and white space
+private const M_BEFORE_VALUE: u8 = 7   // after `=`
+private const M_VALUE_DQ: u8 = 8
+private const M_VALUE_SQ: u8 = 9
+private const M_VALUE_UNQ: u8 = 10
+private const M_COMMENT: u8 = 11
+private const M_DECL: u8 = 12          // `<!doctype ..>`, `<?..>`, `</3..>`: up to the next `>`
+private const M_RAW: u8 = 13           // the content of script, style and the other raw text elements
+private const M_RCDATA: u8 = 14        // the content of title and textarea
+private const M_STRICT: u8 = 15        // in a tag, after a conditional attribute: white space or `>` must follow
+private const M_BANG: u8 = 16          // after `<!`
+private const M_AFTER_UNQ: u8 = 17     // after a value that is a whole unquoted attribute value: white space or `>` must follow
+private const M_CDATA: u8 = 18         // `<![CDATA[ .. ]]>` in <svg> or <math>
 
 // what kind of attribute a quoted value belongs to
-const AK_PLAIN: u8 = 0
-const AK_URL: u8 = 1
-const AK_RESOURCE: u8 = 2      // a URL the page loads code or a document from
-const AK_REFUSED: u8 = 3
-const AK_META_CONTENT: u8 = 4
-const AK_JS: u8 = 5            // an event handler: its value is script
-const AK_CSS: u8 = 6           // `style`: its value is a list of CSS declarations
-const AK_PAINT: u8 = 7         // an SVG presentation attribute that takes `url(..)`: one CSS value
+private const AK_PLAIN: u8 = 0
+private const AK_URL: u8 = 1
+private const AK_RESOURCE: u8 = 2      // a URL the page loads code or a document from
+private const AK_REFUSED: u8 = 3
+private const AK_META_CONTENT: u8 = 4
+private const AK_JS: u8 = 5            // an event handler: its value is script
+private const AK_CSS: u8 = 6           // `style`: its value is a list of CSS declarations
+private const AK_PAINT: u8 = 7         // an SVG presentation attribute that takes `url(..)`: one CSS value
 
 // where a URL attribute's value is
-const PH_START: u8 = 0         // nothing yet
-const PH_PREFIX: u8 = 1        // literal text that does not yet say whether there is a scheme
-const PH_SETTLED: u8 = 2       // the scheme question is settled by literal text
-const PH_AFTER_VALUE: u8 = 3   // a value came first
-const PH_UNSAFE: u8 = 4        // literal text no value may follow
+private const PH_START: u8 = 0         // nothing yet
+private const PH_PREFIX: u8 = 1        // literal text that does not yet say whether there is a scheme
+private const PH_SETTLED: u8 = 2       // the scheme question is settled by literal text
+private const PH_AFTER_VALUE: u8 = 3   // a value came first
+private const PH_UNSAFE: u8 = 4        // literal text no value may follow
 
-const F_HTTP_EQUIV: u8 = 1
-const F_DYNAMIC_CONTENT: u8 = 2
+private const F_HTTP_EQUIV: u8 = 1
+private const F_DYNAMIC_CONTENT: u8 = 2
 
 // what the content of a <script> or <style> is (decided by its `type` attribute)
-const LANG_NONE: u8 = 0
-const LANG_JS: u8 = 1
-const LANG_JSON: u8 = 2
-const LANG_CSS: u8 = 3
-const LANG_UNKNOWN: u8 = 4     // a type this library does not know, or one that depends on the data
-const LANG_FOREIGN: u8 = 5     // inside <svg> or <math>, where the content is read as markup
+private const LANG_NONE: u8 = 0
+private const LANG_JS: u8 = 1
+private const LANG_JSON: u8 = 2
+private const LANG_CSS: u8 = 3
+private const LANG_UNKNOWN: u8 = 4     // a type this library does not know, or one that depends on the data
+private const LANG_FOREIGN: u8 = 5     // inside <svg> or <math>, where the content is read as markup
 
 // where in a script or a style sheet the parser is (the two share the numbers that mean the same)
-const LX_CODE: u8 = 0          // script: code; CSS: outside strings and comments
-const LX_DQ: u8 = 1
-const LX_SQ: u8 = 2
-const LX_DQ_ESC: u8 = 3        // after a backslash in a string
-const LX_SQ_ESC: u8 = 4
-const LX_TPL: u8 = 5           // script: a template literal
-const LX_TPL_ESC: u8 = 6
-const LX_SLASH: u8 = 7         // after a `/` that may start a comment
-const LX_LINE: u8 = 8          // script: a `//` comment
-const LX_BLOCK: u8 = 9         // a `/* */` comment
-const LX_BLOCK_STAR: u8 = 10
-const LX_POISON: u8 = 11       // the text can no longer be followed: no value until the script, style or attribute ends
-const LX_ESC: u8 = 12          // CSS: after a backslash outside a string
-const LX_URL_START: u8 = 13    // CSS: after `url(`
-const LX_URL: u8 = 14          // CSS: an unquoted URL
-const LX_URL_ESC: u8 = 15
+private const LX_CODE: u8 = 0          // script: code; CSS: outside strings and comments
+private const LX_DQ: u8 = 1
+private const LX_SQ: u8 = 2
+private const LX_DQ_ESC: u8 = 3        // after a backslash in a string
+private const LX_SQ_ESC: u8 = 4
+private const LX_TPL: u8 = 5           // script: a template literal
+private const LX_TPL_ESC: u8 = 6
+private const LX_SLASH: u8 = 7         // after a `/` that may start a comment
+private const LX_LINE: u8 = 8          // script: a `//` comment
+private const LX_BLOCK: u8 = 9         // a `/* */` comment
+private const LX_BLOCK_STAR: u8 = 10
+private const LX_POISON: u8 = 11       // the text can no longer be followed: no value until the script, style or attribute ends
+private const LX_ESC: u8 = 12          // CSS: after a backslash outside a string
+private const LX_URL_START: u8 = 13    // CSS: after `url(`
+private const LX_URL: u8 = 14          // CSS: an unquoted URL
+private const LX_URL_ESC: u8 = 15
 
 // why the text can no longer be followed
-const W_SLASH: u8 = 1
-const W_TPL: u8 = 2
-const W_NEWLINE: u8 = 3
-const W_HTMLC: u8 = 4
-const W_REF: u8 = 5
-const W_BRANCH: u8 = 6
-const W_CSS: u8 = 7
-const W_HASH: u8 = 8
-const W_PAINT: u8 = 9
+private const W_SLASH: u8 = 1
+private const W_TPL: u8 = 2
+private const W_NEWLINE: u8 = 3
+private const W_HTMLC: u8 = 4
+private const W_REF: u8 = 5
+private const W_BRANCH: u8 = 6
+private const W_CSS: u8 = 7
+private const W_HASH: u8 = 8
+private const W_PAINT: u8 = 9
 
 // CSS: what an open `(` or `[` is
-const N_SAFE: u8 = 1           // a function whose arguments are numbers, lengths and colours
-const N_OTHER: u8 = 2          // any other function
-const N_BRACKET: u8 = 3
+private const N_SAFE: u8 = 1           // a function whose arguments are numbers, lengths and colours
+private const N_OTHER: u8 = 2          // any other function
+private const N_BRACKET: u8 = 3
 
 /// What the parser knows beyond the HTML: the language of a <script> or <style> (from its
 /// `type` attribute) and where in the script or the style sheet it is. `lang`, `typed`, `bad` and `buf` are kept while a start tag is read,
 /// `lang` also in the element's content; the fields from `s` on are the script and CSS
 /// places, kept in the content of a <script> or <style> and in the quoted value of an
 /// event-handler or `style` attribute.
-type Lex = {
+private type Lex = {
     lang: u8, typed: bool, bad: bool, buf: List[u8],
     s: u8, why: u8, prev: List[u8],
     braces: u8, nest: List[u8], pos: u8, at: bool, dyn: bool, val: bool,
     id: List[u8], idesc: bool, prop: List[u8], propesc: bool, badprop: bool, escseen: bool
 }
 
-fn lex0() -> Lex {
+private fn lex0() -> Lex {
     Lex(LANG_NONE, false, false, List.new(), LX_CODE, 0, List.new(), 0, List.new(), 0, false, false, false, List.new(), false, List.new(), false, false, false)
 }
 
 /// The start of a script, of a style sheet (`braces` 0) or of a `style` attribute (`braces` 1:
 /// it is the inside of a block).
-fn lex_reset(inout lx: Lex, braces: u8) {
+private fn lex_reset(inout lx: Lex, braces: u8) {
     lx.s = LX_CODE
     lx.why = 0
     lx.prev = List.new()
@@ -449,7 +449,7 @@ fn lex_reset(inout lx: Lex, braces: u8) {
 }
 
 /// The start of a tag: nothing is known about its `type` yet.
-fn lex_tag(inout lx: Lex) {
+private fn lex_tag(inout lx: Lex) {
     lx.lang = LANG_NONE
     lx.typed = false
     lx.bad = false
@@ -457,17 +457,17 @@ fn lex_tag(inout lx: Lex) {
     lex_reset(inout lx, 0)
 }
 
-fn poison(inout lx: Lex, why: u8) {
+private fn poison(inout lx: Lex, why: u8) {
     lx.s = LX_POISON
     lx.why = why
 }
 
 // why the HTML can no longer be followed (`Env.lost`)
-const L_RAW: u8 = 1            // tags inside an element that is text in HTML and markup in <svg>
-const L_NOSCRIPT: u8 = 2       // `</noscript>` where it is not an end tag without scripting
-const L_CDATA: u8 = 3          // `<![CDATA[` where it may be a CDATA section
-const L_BRANCH: u8 = 4         // paths that differ in one of these
-const L_TEMPLATE: u8 = 5       // <col> in a <template>: start tags are dropped until its end
+private const L_RAW: u8 = 1            // tags inside an element that is text in HTML and markup in <svg>
+private const L_NOSCRIPT: u8 = 2       // `</noscript>` where it is not an end tag without scripting
+private const L_CDATA: u8 = 3          // `<![CDATA[` where it may be a CDATA section
+private const L_BRANCH: u8 = 4         // paths that differ in one of these
+private const L_TEMPLATE: u8 = 5       // <col> in a <template>: start tags are dropped until its end
 
 /// What the parser knows about the document around the place: things a browser's tree builder
 /// decides, which change how the same bytes are read.
@@ -502,20 +502,20 @@ const L_TEMPLATE: u8 = 5       // <col> in a <template>: start tags are dropped 
 /// `tpl`: a <template> is open (1: with no element in it yet that decides how its content is
 /// read; 2: with one; 4: with a <col> first; 5: 4 on one path through an {% if %} or
 /// {% for %}, another of these on the other; 3: one or more may be open, not followed).
-type Env = { fs: List[u8], unk: bool, sel: u8, ns: bool, nsm: u8, nst: bool, sh: u8, slash: u8, lost: u8, fnt: u8, odd: List[u8], old: bool, ofs: List[u8], ou: bool, tpl: u8 }
+private type Env = { fs: List[u8], unk: bool, sel: u8, ns: bool, nsm: u8, nst: bool, sh: u8, slash: u8, lost: u8, fnt: u8, odd: List[u8], old: bool, ofs: List[u8], ou: bool, tpl: u8 }
 
-fn env0() -> Env { Env(List.new(), false, 0, false, 0, false, 0, 0, 0, 0, List.new(), false, List.new(), false, 0) }
+private fn env0() -> Env { Env(List.new(), false, 0, false, 0, false, 0, 0, 0, 0, List.new(), false, List.new(), false, 0) }
 
 /// Where 0.10.1 took the place to be: 0 in HTML, 1 in <svg> or <math>, 2 not known.
-fn old_zone(e: Env) -> u8 { if e.ou { 2 } else if e.ofs.len() > 0 { 1 } else { 0 } }
+private fn old_zone(e: Env) -> u8 { if e.ou { 2 } else if e.ofs.len() > 0 { 1 } else { 0 } }
 
 // kinds of the elements in `Env.fs`
-const K_SVG: u8 = 1
-const K_MATH: u8 = 2
-const K_HTML: u8 = 3
+private const K_SVG: u8 = 1
+private const K_MATH: u8 = 2
+private const K_HTML: u8 = 3
 
 /// The kind of the innermost open element of `fs` (0 when there is none).
-fn fs_top_kind(fs: List[u8]) -> u8 {
+private fn fs_top_kind(fs: List[u8]) -> u8 {
     let n = fs.len()
     if n == 0 { return 0 }
     let mut a = n - 1
@@ -526,13 +526,13 @@ fn fs_top_kind(fs: List[u8]) -> u8 {
 /// Whether the place is known to be in an element of <svg> or <math> (also one whose content
 /// is HTML again, such as <foreignObject>, before the first tag in it): there `<![CDATA[`
 /// starts a section.
-fn in_foreign(e: Env) -> bool {
+private fn in_foreign(e: Env) -> bool {
     if e.unk { return false }
     let k = fs_top_kind(e.fs)
     k == K_SVG || k == K_MATH
 }
 
-fn merge_env(a: Env, b: Env) -> Env {
+private fn merge_env(a: Env, b: Env) -> Env {
     if a == b { return a }
     let mut out = a.copy()
     if a.fs != b.fs || a.unk != b.unk {
@@ -569,19 +569,19 @@ fn merge_env(a: Env, b: Env) -> Env {
 }
 
 /// Where in the HTML the parser is. Two states are the same place only if they are equal.
-type State = { mode: u8, tag: List[u8], closing: bool, attr: List[u8], ak: u8, phase: u8, flags: u8, aux: List[u8], lx: Lex, env: Env }
+private type State = { mode: u8, tag: List[u8], closing: bool, attr: List[u8], ak: u8, phase: u8, flags: u8, aux: List[u8], lx: Lex, env: Env }
 
-fn text_state() -> State { State(M_TEXT, List.new(), false, List.new(), AK_PLAIN, PH_START, 0, List.new(), lex0(), env0()) }
+private fn text_state() -> State { State(M_TEXT, List.new(), false, List.new(), AK_PLAIN, PH_START, 0, List.new(), lex0(), env0()) }
 
 /// The start of a page; `old`: read as 0.10.1 read it (`Env.old`).
-fn start_state(old: bool) -> State {
+private fn start_state(old: bool) -> State {
     let mut st = text_state()
     st.env.old = old
     st
 }
 
 /// Text again, in the same document.
-fn text_in(env: Env) -> State {
+private fn text_in(env: Env) -> State {
     let mut st = text_state()
     st.env = env
     st
@@ -589,19 +589,19 @@ fn text_in(env: Env) -> State {
 
 /// Whether `a` and `b` are the same place in the HTML (whatever they know about scripts and
 /// styles: `merge_lx` joins that).
-fn same(a: State, b: State) -> bool {
+private fn same(a: State, b: State) -> bool {
     a.mode == b.mode && a.tag == b.tag && a.closing == b.closing && a.attr == b.attr && a.ak == b.ak && a.phase == b.phase && a.flags == b.flags && a.aux == b.aux
 }
 
-fn ends_high(b: List[u8]) -> bool {
+private fn ends_high(b: List[u8]) -> bool {
     let n = b.len()
     n > 0 && (b[n - 1] == 226 || (n > 1 && b[n - 2] == 226 && b[n - 1] == 128))
 }
 
 /// CSS: `prev` after a value outside a string.
-fn is_value_mark(b: List[u8]) -> bool { b.len() == 1 && b[0] == 1 }
+private fn is_value_mark(b: List[u8]) -> bool { b.len() == 1 && b[0] == 1 }
 
-fn has_byte(b: List[u8], set: str) -> bool {
+private fn has_byte(b: List[u8], set: str) -> bool {
     for x in b {
         for y in set.bytes() {
             if x == y { return true }
@@ -614,7 +614,7 @@ fn has_byte(b: List[u8], set: str) -> bool {
 /// `a` and with `b`. Where the two differ in more than the name being read, nothing is known
 /// any more: a script or style place becomes one where no value may follow, a `type` one that
 /// is not known.
-fn merge_lx(a: Lex, b: Lex) -> Lex {
+private fn merge_lx(a: Lex, b: Lex) -> Lex {
     if a == b { return a }
     let mut x = a.copy()
     let mut y = b.copy()
@@ -659,20 +659,20 @@ fn merge_lx(a: Lex, b: Lex) -> Lex {
     out
 }
 
-fn is(b: List[u8], s: str) -> bool { b == s.bytes() }
+private fn is(b: List[u8], s: str) -> bool { b == s.bytes() }
 
-fn one_of(b: List[u8], names: List[str]) -> bool {
+private fn one_of(b: List[u8], names: List[str]) -> bool {
     for n in names {
         if is(b, n) { return true }
     }
     false
 }
 
-fn is_space(c: u8) -> bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 12 }
-fn is_alpha(c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
-fn lower(c: u8) -> u8 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+private fn is_space(c: u8) -> bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 12 }
+private fn is_alpha(c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+private fn lower(c: u8) -> u8 { if c >= 65 && c <= 90 { c + 32 } else { c } }
 
-fn ends_with(b: List[u8], s: str) -> bool {
+private fn ends_with(b: List[u8], s: str) -> bool {
     let t = s.bytes()
     if b.len() < t.len() { return false }
     let off = b.len() - t.len()
@@ -682,7 +682,7 @@ fn ends_with(b: List[u8], s: str) -> bool {
     true
 }
 
-fn starts_with(b: List[u8], s: str) -> bool {
+private fn starts_with(b: List[u8], s: str) -> bool {
     let t = s.bytes()
     if b.len() < t.len() { return false }
     for i in 0..t.len() {
@@ -691,12 +691,12 @@ fn starts_with(b: List[u8], s: str) -> bool {
     true
 }
 
-fn is_raw_tag(t: List[u8]) -> bool { one_of(t, List["script", "style", "xmp", "iframe", "noembed", "noframes"]) }
-fn is_rcdata_tag(t: List[u8]) -> bool { one_of(t, List["title", "textarea"]) }
+private fn is_raw_tag(t: List[u8]) -> bool { one_of(t, List["script", "style", "xmp", "iframe", "noembed", "noframes"]) }
+private fn is_rcdata_tag(t: List[u8]) -> bool { one_of(t, List["title", "textarea"]) }
 
 /// The kind of the attribute `attr` of element `tag` (both lower case) and, for a refused one,
 /// why a value cannot go there.
-fn classify(tag: List[u8], attr: List[u8]) -> (u8, str) {
+private fn classify(tag: List[u8], attr: List[u8]) -> (u8, str) {
     if starts_with(attr, "on") { return (AK_JS, "an event-handler attribute runs its value as script") }
     if is(attr, "style") { return (AK_CSS, "a style attribute is CSS") }
     if one_of(attr, List["srcset", "imagesrcset"]) { return (AK_REFUSED, "srcset holds several URLs, which this library does not check") }
@@ -744,7 +744,7 @@ fn classify(tag: List[u8], attr: List[u8]) -> (u8, str) {
 }
 
 /// Where the literal start `aux` of a URL attribute's value leaves the scheme question.
-fn url_phase(aux: List[u8]) -> u8 {
+private fn url_phase(aux: List[u8]) -> u8 {
     for i in 0..aux.len() {
         let b = aux[i]
         // a control byte, a space, a character reference or a non-ASCII byte before the point
@@ -759,11 +759,11 @@ fn url_phase(aux: List[u8]) -> u8 {
     PH_PREFIX
 }
 
-fn is_host_byte(b: u8) -> bool { (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 46 || b == 45 }
+private fn is_host_byte(b: u8) -> bool { (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 46 || b == 45 }
 
 /// The same for a resource URL: settled only by a path on this origin (`/x`, `x/`, `?`, `#`)
 /// or by `https://host/`.
-fn resource_phase(aux: List[u8]) -> u8 {
+private fn resource_phase(aux: List[u8]) -> u8 {
     if aux.len() == 0 { return PH_PREFIX }
     for b in aux {
         if b <= 32 || b >= 127 || b == 38 { return PH_UNSAFE }
@@ -812,7 +812,7 @@ fn resource_phase(aux: List[u8]) -> u8 {
 /// `&` in an attribute (a character reference, which the browser decodes before the script is
 /// read) or `&` and a letter or `#` in a <script> (the same, should the <script> be inside
 /// <svg> or <math>).
-fn js_feed(inout lx: Lex, c: u8, attr: bool) {
+private fn js_feed(inout lx: Lex, c: u8, attr: bool) {
     if attr && c == 38 {
         poison(inout lx, W_REF)
         return
@@ -917,7 +917,7 @@ fn js_feed(inout lx: Lex, c: u8, attr: bool) {
     }
 }
 
-fn poison_why(lx: Lex) -> str {
+private fn poison_why(lx: Lex) -> str {
     let w = lx.why
     if w == W_SLASH { return "after a `/` that starts no comment (a regular expression or a division) this library cannot tell strings from code: set the value in a variable before that point" }
     if w == W_TPL { return "after `${{` in a template literal (backquotes) this library cannot tell strings from code: set the value in a variable before that point" }
@@ -932,7 +932,7 @@ fn poison_why(lx: Lex) -> str {
 
 /// How a value at this point of a script is written, or why it cannot be. A value in code
 /// is a whole JSON value; the code after it is then read as after any other value.
-fn js_ctx(inout lx: Lex, attr: bool) -> Result[u8, String] {
+private fn js_ctx(inout lx: Lex, attr: bool) -> Result[u8, String] {
     let s = lx.s
     let json = lx.lang == LANG_JSON
     if s == LX_DQ || (s == LX_SQ && !json) { return Ok(if attr { CTX_JS_STR_ATTR } else { CTX_JS_STR }) }
@@ -952,15 +952,15 @@ fn js_ctx(inout lx: Lex, attr: bool) -> Result[u8, String] {
 
 // ---------------------------------------------------------------- following a style sheet
 
-fn css_safe_fn(name: List[u8]) -> bool {
+private fn css_safe_fn(name: List[u8]) -> bool {
     one_of(name, List["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "calc", "min", "max", "clamp", "translate", "translatex", "translatey", "translatez", "translate3d", "scale", "scalex", "scaley", "rotate", "rotatex", "rotatey", "rotatez", "skew", "skewx", "skewy", "matrix", "perspective", "minmax", "repeat", "cubic-bezier", "steps"])
 }
 
-fn css_bad_property(name: List[u8]) -> bool { one_of(name, List["behavior", "-ms-behavior", "-moz-binding"]) }
+private fn css_bad_property(name: List[u8]) -> bool { one_of(name, List["behavior", "-ms-behavior", "-moz-binding"]) }
 
-fn css_ident_byte(c: u8) -> bool { is_alpha(c) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c >= 128 }
+private fn css_ident_byte(c: u8) -> bool { is_alpha(c) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c >= 128 }
 
-fn css_new_decl(inout lx: Lex) {
+private fn css_new_decl(inout lx: Lex) {
     lx.pos = 0
     lx.at = false
     lx.dyn = false
@@ -975,7 +975,7 @@ fn css_new_decl(inout lx: Lex) {
 /// whether the text is before or after the `:` of a declaration. Some(message) for text that
 /// a value before it makes unsafe; where the text cannot be followed the place becomes
 /// LX_POISON.
-fn css_feed(inout lx: Lex, c: u8, attr: bool) -> Option[str] {
+private fn css_feed(inout lx: Lex, c: u8, attr: bool) -> Option[str] {
     if attr && c == 38 {
         poison(inout lx, W_REF)
         return None
@@ -1149,7 +1149,7 @@ fn css_feed(inout lx: Lex, c: u8, attr: bool) -> Option[str] {
 /// value of a declaration (after the `:`, inside a block), as the content of a string that is
 /// not inside a function, or outside a string, where it may also be inside the functions of
 /// `css_safe_fn`.
-fn css_ctx(inout lx: Lex, attr: bool) -> Result[u8, String] {
+private fn css_ctx(inout lx: Lex, attr: bool) -> Result[u8, String] {
     let s = lx.s
     if s == LX_POISON {
         let why = poison_why(lx)
@@ -1183,13 +1183,13 @@ fn css_ctx(inout lx: Lex, attr: bool) -> Result[u8, String] {
     Ok(if attr { CTX_CSS_VAL_ATTR } else { CTX_CSS_VAL })
 }
 
-fn is_type_attr(st: State) -> bool {
+private fn is_type_attr(st: State) -> bool {
     !st.closing && is(st.attr, "type") && (is(st.tag, "script") || is(st.tag, "style"))
 }
 
 /// What a <script> or <style> with this `type` holds. Browsers compare the whole text with
 /// their list (a `type` with parameters is not script), so this does too.
-fn lang_of(tag: List[u8], value: List[u8]) -> u8 {
+private fn lang_of(tag: List[u8], value: List[u8]) -> u8 {
     let mut a: usize = 0
     let mut b = value.len()
     while a < b && is_space(value[a]) { a += 1 }
@@ -1206,7 +1206,7 @@ fn lang_of(tag: List[u8], value: List[u8]) -> u8 {
 
 /// The end of an attribute value: a `type` of <script> or <style> is decided (the first one
 /// counts, as in a browser).
-fn type_done(inout st: State) {
+private fn type_done(inout st: State) {
     if !is_type_attr(st) { return }
     if !st.lx.typed {
         st.lx.typed = true
@@ -1216,13 +1216,13 @@ fn type_done(inout st: State) {
     st.lx.bad = false
 }
 
-fn type_byte(inout st: State, c: u8) {
+private fn type_byte(inout st: State, c: u8) {
     if !is_type_attr(st) { return }
     if c == 38 { st.lx.bad = true }
     if st.lx.buf.len() < 64 { st.lx.buf.push(lower(c)) } else { st.lx.bad = true }
 }
 
-fn end_value(inout st: State) {
+private fn end_value(inout st: State) {
     type_done(inout st)
     lex_reset(inout st.lx, 0)
     st.mode = M_IN_TAG
@@ -1233,17 +1233,17 @@ fn end_value(inout st: State) {
 }
 
 /// An attribute that ends without a value: for `type` that is the empty type.
-fn no_value(inout st: State) {
+private fn no_value(inout st: State) {
     if !is_type_attr(st) { return }
     st.lx.buf = List.new()
     type_done(inout st)
 }
 
-fn is_breakout(t: List[u8]) -> bool {
+private fn is_breakout(t: List[u8]) -> bool {
     one_of(t, List["b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var"])
 }
 
-fn set_unknown(inout env: Env) {
+private fn set_unknown(inout env: Env) {
     env.unk = true
     env.fs = List.new()
     if env.old {
@@ -1253,11 +1253,11 @@ fn set_unknown(inout env: Env) {
 }
 
 /// The elements whose content 0.10.1 took to be HTML again (by name alone).
-fn old_integration(t: List[u8]) -> bool {
+private fn old_integration(t: List[u8]) -> bool {
     one_of(t, List["title", "desc", "foreignobject", "annotation-xml", "mi", "mo", "mn", "ms", "mtext"])
 }
 
-fn old_top(fs: List[u8]) -> List[u8] {
+private fn old_top(fs: List[u8]) -> List[u8] {
     let n = fs.len()
     if n == 0 { return List.new() }
     let mut a = n - 1
@@ -1265,13 +1265,13 @@ fn old_top(fs: List[u8]) -> List[u8] {
     escape.sub(fs, a, n - 1)
 }
 
-fn old_unknown(inout env: Env) {
+private fn old_unknown(inout env: Env) {
     env.ou = true
     env.ofs = List.new()
 }
 
 /// What 0.10.1 did with a start tag (`ofs`, `ou`).
-fn old_start_tag(inout env: Env, tag: List[u8], slash: u8) {
+private fn old_start_tag(inout env: Env, tag: List[u8], slash: u8) {
     let z = old_zone(env)
     if z == 0 {
         if is(tag, "svg") || is(tag, "math") {
@@ -1297,7 +1297,7 @@ fn old_start_tag(inout env: Env, tag: List[u8], slash: u8) {
 }
 
 /// What 0.10.1 did with an end tag.
-fn old_end_tag(inout env: Env, tag: List[u8]) {
+private fn old_end_tag(inout env: Env, tag: List[u8]) {
     if old_zone(env) != 1 { return }
     if is(tag, "p") || is(tag, "br") {
         old_unknown(inout env)
@@ -1322,9 +1322,9 @@ fn old_end_tag(inout env: Env, tag: List[u8]) {
 // "not known" (`bad`).
 
 /// The open elements of `Env.fs`, innermost last: kinds and names.
-type Els = { k: List[u8], n: List[List[u8]] }
+private type Els = { k: List[u8], n: List[List[u8]] }
 
-fn els_dec(fs: List[u8]) -> Els {
+private fn els_dec(fs: List[u8]) -> Els {
     let mut k: List[u8] = List.new()
     let mut n: List[List[u8]] = List.new()
     let mut i: usize = 0
@@ -1342,7 +1342,7 @@ fn els_dec(fs: List[u8]) -> Els {
     Els(k, n)
 }
 
-fn els_enc(e: Els) -> List[u8] {
+private fn els_enc(e: Els) -> List[u8] {
     let mut fs: List[u8] = List.new()
     for i in 0..e.k.len() {
         fs.push(e.k[i])
@@ -1352,7 +1352,7 @@ fn els_enc(e: Els) -> List[u8] {
     fs
 }
 
-fn els_push(inout e: Els, kind: u8, name: List[u8]) {
+private fn els_push(inout e: Els, kind: u8, name: List[u8]) {
     e.k.push(kind)
     e.n.push(name.copy())
 }
@@ -1361,7 +1361,7 @@ fn els_push(inout e: Els, kind: u8, name: List[u8]) {
 /// of SVG, whose content is HTML; 2 for the text elements of MathML, whose content is HTML
 /// but for <mglyph> and <malignmark>; 3 for <annotation-xml>, whose content is HTML or not
 /// by its `encoding`; 0 for every other element.
-fn ipk(kind: u8, name: List[u8]) -> u8 {
+private fn ipk(kind: u8, name: List[u8]) -> u8 {
     if kind == K_SVG && one_of(name, List["foreignobject", "desc", "title"]) { return 1 }
     if kind == K_MATH && one_of(name, List["mi", "mo", "mn", "ms", "mtext"]) { return 2 }
     if kind == K_MATH && is(name, "annotation-xml") { return 3 }
@@ -1370,29 +1370,29 @@ fn ipk(kind: u8, name: List[u8]) -> u8 {
 
 /// The formatting elements: a browser opens them again after an element that closed them
 /// without their end tag, so that is not followed.
-fn fmt_name(t: List[u8]) -> bool {
+private fn fmt_name(t: List[u8]) -> bool {
     one_of(t, List["a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"])
 }
 
-fn html_special(t: List[u8]) -> bool {
+private fn html_special(t: List[u8]) -> bool {
     one_of(t, List["address", "applet", "area", "article", "aside", "base", "basefont", "bgsound", "blockquote", "body", "br", "button", "caption", "center", "col", "colgroup", "dd", "details", "dir", "div", "dl", "dt", "embed", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "keygen", "li", "link", "listing", "main", "marquee", "menu", "meta", "nav", "noembed", "noframes", "noscript", "object", "ol", "p", "param", "plaintext", "pre", "script", "search", "section", "select", "source", "style", "summary", "table", "tbody", "td", "template", "textarea", "tfoot", "th", "thead", "title", "tr", "track", "ul", "wbr", "xmp"])
 }
 
 /// The names HTML gives a meaning to (an end tag of one of them may close something around
 /// an <svg>).
-fn html_name(t: List[u8]) -> bool {
+private fn html_name(t: List[u8]) -> bool {
     html_special(t) || fmt_name(t) || one_of(t, List["abbr", "acronym", "audio", "bdi", "bdo", "canvas", "cite", "data", "datalist", "del", "dfn", "dialog", "image", "ins", "kbd", "label", "legend", "map", "mark", "math", "menuitem", "meter", "optgroup", "option", "output", "picture", "progress", "q", "rb", "rp", "rt", "rtc", "ruby", "samp", "slot", "span", "sub", "sup", "svg", "time", "var", "video"])
 }
 
-fn is_heading(t: List[u8]) -> bool { one_of(t, List["h1", "h2", "h3", "h4", "h5", "h6"]) }
+private fn is_heading(t: List[u8]) -> bool { one_of(t, List["h1", "h2", "h3", "h4", "h5", "h6"]) }
 
-fn els_special(e: Els, i: usize) -> bool {
+private fn els_special(e: Els, i: usize) -> bool {
     if e.k[i] == K_HTML { html_special(e.n[i]) } else { ipk(e.k[i], e.n[i]) != 0 }
 }
 
 /// Takes the innermost element off. `bad` when it is a formatting element: it stays in the
 /// browser's list of formatting elements and is opened again later.
-fn els_pop(inout e: Els, inout bad: bool) {
+private fn els_pop(inout e: Els, inout bad: bool) {
     let top = e.k.len() - 1
     if e.k[top] == K_HTML && fmt_name(e.n[top]) { bad = true }
     let a = e.k.pop()
@@ -1400,16 +1400,16 @@ fn els_pop(inout e: Els, inout bad: bool) {
 }
 
 /// Takes off the elements from the innermost down to and including the one at `i`.
-fn els_pop_to(inout e: Els, i: usize, inout bad: bool) {
+private fn els_pop_to(inout e: Els, i: usize, inout bad: bool) {
     while e.k.len() > i { els_pop(inout e, inout bad) }
 }
 
-const NO_EL: usize = 1000000
+private const NO_EL: usize = 1000000
 
 /// The index of the innermost HTML element named `name` that is in scope: not under a
 /// <foreignObject> or another element whose content is HTML again (and, with `list`, not
 /// under an <ol> or <ul>). NO_EL when there is none.
-fn els_scope(e: Els, name: str, list: bool) -> usize {
+private fn els_scope(e: Els, name: str, list: bool) -> usize {
     let mut i = e.k.len()
     while i > 0 {
         i -= 1
@@ -1424,7 +1424,7 @@ fn els_scope(e: Els, name: str, list: bool) -> usize {
 }
 
 /// "Close a p element", if one is in scope.
-fn els_close_p(inout e: Els, inout bad: bool) {
+private fn els_close_p(inout e: Els, inout bad: bool) {
     let i = els_scope(e, "p", false)
     if i != NO_EL { els_pop_to(inout e, i, inout bad) }
 }
@@ -1434,7 +1434,7 @@ fn els_close_p(inout e: Els, inout bad: bool) {
 /// are those of the standard's "in body" (the table modes do the same for these tags);
 /// tags with rules that depend on what is around the <svg> (tables, forms, <select>,
 /// <template>, <button>, <object>, ruby) are not followed.
-fn html_start(inout e: Els, tag: List[u8], slash: u8, inout bad: bool) {
+private fn html_start(inout e: Els, tag: List[u8], slash: u8, inout bad: bool) {
     if is(tag, "svg") || is(tag, "math") {
         if slash == 2 {
             bad = true
@@ -1520,7 +1520,7 @@ fn html_start(inout e: Els, tag: List[u8], slash: u8, inout bad: bool) {
 
 /// An end tag by HTML's rules, with elements of <svg> or <math> open. `stray` when it
 /// closes nothing that is followed and may close something around the <svg>.
-fn html_end(inout e: Els, tag: List[u8], inout bad: bool, inout stray: bool) {
+private fn html_end(inout e: Els, tag: List[u8], inout bad: bool, inout stray: bool) {
     if is(tag, "br") { return }
     if is(tag, "p") {
         els_close_p(inout e, inout bad)
@@ -1602,7 +1602,7 @@ fn html_end(inout e: Els, tag: List[u8], inout bad: bool, inout stray: bool) {
 }
 
 /// An end tag where the innermost open element is one of <svg> or <math>.
-fn foreign_end(inout e: Els, tag: List[u8], inout bad: bool, inout stray: bool) {
+private fn foreign_end(inout e: Els, tag: List[u8], inout bad: bool, inout stray: bool) {
     if is(tag, "p") || is(tag, "br") {
         // these end the <svg>, up to an element whose content is HTML
         while e.k.len() > 0 {
@@ -1651,11 +1651,11 @@ fn foreign_end(inout e: Els, tag: List[u8], inout bad: bool, inout stray: bool) 
 
 /// The element names of SVG that are written with capitals (in lower case here): a parser
 /// adjusts `<foreignobject>` to `foreignObject` in <svg>, and only there.
-fn svg_mixed_case(t: List[u8]) -> bool {
+private fn svg_mixed_case(t: List[u8]) -> bool {
     one_of(t, List["altglyph", "altglyphdef", "altglyphitem", "animatecolor", "animatemotion", "animatetransform", "clippath", "feblend", "fecolormatrix", "fecomponenttransfer", "fecomposite", "feconvolvematrix", "fediffuselighting", "fedisplacementmap", "fedistantlight", "fedropshadow", "feflood", "fefunca", "fefuncb", "fefuncg", "fefuncr", "fegaussianblur", "feimage", "femerge", "femergenode", "femorphology", "feoffset", "fepointlight", "fespecularlighting", "fespotlight", "fetile", "feturbulence", "foreignobject", "glyphref", "lineargradient", "radialgradient", "textpath"])
 }
 
-fn odd_add(inout env: Env, tag: List[u8]) {
+private fn odd_add(inout env: Env, tag: List[u8]) {
     if env.odd.len() == 1 && env.odd[0] == 255 { return }
     let mut i: usize = 0
     while i < env.odd.len() {
@@ -1677,7 +1677,7 @@ fn odd_add(inout env: Env, tag: List[u8]) {
     env.odd.push(0)
 }
 
-fn odd_has(env: Env, tag: List[u8]) -> bool {
+private fn odd_has(env: Env, tag: List[u8]) -> bool {
     if env.odd.len() == 1 && env.odd[0] == 255 { return true }
     let mut i: usize = 0
     while i < env.odd.len() {
@@ -1690,9 +1690,9 @@ fn odd_has(env: Env, tag: List[u8]) -> bool {
 }
 
 // how a start tag was read (`env_start_tag`)
-const V_HTML: u8 = 0           // by HTML's rules: <title> and <script> hold text
-const V_FOREIGN: u8 = 1        // as an element of <svg> or <math>: they hold markup
-const V_UNKNOWN: u8 = 2        // one or the other
+private const V_HTML: u8 = 0           // by HTML's rules: <title> and <script> hold text
+private const V_FOREIGN: u8 = 1        // as an element of <svg> or <math>: they hold markup
+private const V_UNKNOWN: u8 = 2        // one or the other
 
 /// What a start tag does to the document around the place (see `Env`), and how it was read.
 /// In <svg> and <math> a browser keeps a stack of open elements; an end tag closes the
@@ -1700,7 +1700,7 @@ const V_UNKNOWN: u8 = 2        // one or the other
 /// <foreignObject>, <desc>, <title> and the text elements of MathML the content is HTML,
 /// with its own open elements, until their end tag. Where the outcome depends on something
 /// the template's text does not say, the place is "not known" from then on.
-fn env_start_tag(inout env: Env, tag: List[u8], slash: u8, fnt: u8) -> u8 {
+private fn env_start_tag(inout env: Env, tag: List[u8], slash: u8, fnt: u8) -> u8 {
     let noscript = is(tag, "noscript")
     if env.unk {
         if noscript { env.ns = true }
@@ -1781,7 +1781,7 @@ fn env_start_tag(inout env: Env, tag: List[u8], slash: u8, fnt: u8) -> u8 {
     V_HTML
 }
 
-fn env_end_tag(inout env: Env, tag: List[u8]) {
+private fn env_end_tag(inout env: Env, tag: List[u8]) {
     if is(tag, "noscript") && env.ns {
         env.ns = false
         env.nsm = 0
@@ -1808,7 +1808,7 @@ fn env_end_tag(inout env: Env, tag: List[u8]) {
 
 /// One byte of the template's text inside <noscript>: a browser that runs scripts ends the
 /// element at the first `</noscript` in the text, wherever one that does not would be.
-fn ns_feed(inout st: State, c: u8) {
+private fn ns_feed(inout st: State, c: u8) {
     let pat = "</noscript".bytes()
     if (st.env.nsm as usize) == pat.len() {
         if (is_space(c) || c == 47 || c == 62) && !st.env.nst { st.env.lost = L_NOSCRIPT }
@@ -1825,14 +1825,14 @@ fn ns_feed(inout st: State, c: u8) {
     }
 }
 
-fn name_done(inout st: State) {
+private fn name_done(inout st: State) {
     if is(st.tag, "meta") && is(st.attr, "http-equiv") { st.flags = st.flags | F_HTTP_EQUIV }
     if !st.closing && st.env.fnt == 0 && is(st.tag, "font") && one_of(st.attr, List["color", "face", "size"]) { st.env.fnt = 1 }
 }
 
 /// The end of a tag (`>`): the content of a raw text element or of title/textarea begins, or
 /// text does.
-fn tag_end(inout st: State) -> Option[str] {
+private fn tag_end(inout st: State) -> Option[str] {
     if (st.flags & F_HTTP_EQUIV) != 0 && (st.flags & F_DYNAMIC_CONTENT) != 0 {
         return Some("a value in the content attribute of a <meta http-equiv> (it can redirect the page or set a policy)")
     }
@@ -1922,7 +1922,7 @@ fn tag_end(inout st: State) -> Option[str] {
     None
 }
 
-fn is_prefix_of(a: List[u8], whole: List[u8]) -> bool {
+private fn is_prefix_of(a: List[u8], whole: List[u8]) -> bool {
     if a.len() > whole.len() { return false }
     for i in 0..a.len() {
         if a[i] != whole[i] { return false }
@@ -1934,7 +1934,7 @@ fn is_prefix_of(a: List[u8], whole: List[u8]) -> bool {
 /// the text so far that could still become the element's end tag (`<`, `</`, `</ti`; in a
 /// script also the start of `<!--`), in lower case; it is empty everywhere else, so two places
 /// in the content are the same place unless one of them is inside such a start.
-fn raw_feed(inout st: State, c: u8) -> Option[str] {
+private fn raw_feed(inout st: State, c: u8) -> Option[str] {
     let mut pat: List[u8] = List.new()
     pat.push(60)
     pat.push(47)
@@ -2029,9 +2029,9 @@ fn raw_feed(inout st: State, c: u8) -> Option[str] {
 
 /// Whether the RCDATA text so far ends with the start of the element's end tag (`<`, `</`,
 /// `</ti`): a value there would decide whether the element ends.
-fn rc_partial(st: State) -> bool { st.aux.len() > 0 }
+private fn rc_partial(st: State) -> bool { st.aux.len() > 0 }
 
-fn url_literal(inout st: State, c: u8) -> Option[str] {
+private fn url_literal(inout st: State, c: u8) -> Option[str] {
     if st.ak != AK_URL && st.ak != AK_RESOURCE { return None }
     if st.phase == PH_START || st.phase == PH_PREFIX {
         st.aux.push(c)
@@ -2050,7 +2050,7 @@ fn url_literal(inout st: State, c: u8) -> Option[str] {
 }
 
 /// One byte of the template's own text. Some(message) when the HTML cannot be followed.
-fn feed(inout st: State, c: u8) -> Option[str] {
+private fn feed(inout st: State, c: u8) -> Option[str] {
     let m = st.mode
     if st.env.ns { ns_feed(inout st, c) }
     if st.env.slash != 0 && c != 62 { st.env.slash = 0 }
@@ -2286,7 +2286,7 @@ fn feed(inout st: State, c: u8) -> Option[str] {
     None
 }
 
-fn lost_why(l: u8) -> str {
+private fn lost_why(l: u8) -> str {
     if l == L_NOSCRIPT { return "no value can follow a <noscript> whose `</noscript>` is inside a tag, an attribute value, a comment, a <script>, a <style>, a <title> or a <textarea>: a browser that runs scripts ends the element there, one that does not ends it later, and they read what follows differently" }
     if l == L_CDATA { return "no value can follow `<![CDATA[` in a place that may be in <svg> or <math> (see the README: what is followed in <svg>), or in a <title>, <style> or other raw text element in <select>: in <svg> and <math> it starts a CDATA section, which ends at `]]>`, and in HTML a declaration, which ends at `>`" }
     if l == L_TEMPLATE { return "no value can follow a <col> and another tag inside a <template> (or a <col> in a <template> that is not followed): when a <col> is the first element in a <template>, a browser drops every other start tag until </template>, so that the text of a <title>, <textarea>, <script> or <style> there is read as tags" }
@@ -2294,7 +2294,7 @@ fn lost_why(l: u8) -> str {
     "no value can follow a <title>, <textarea>, <script>, <style> or other raw text element that has a tag in its content (`<` and a letter, `/`, `!` or `?`) and is in <svg> or <math>, or in a place that may be (see the README: what is followed in <svg>), or in <select>: there a browser reads that content as tags, elsewhere as text"
 }
 
-fn where_is(st: State) -> str {
+private fn where_is(st: State) -> str {
     let m = st.mode
     if m == M_TEXT { return "text" }
     if m == M_TAG_OPEN || m == M_END_OPEN { return "the start of a tag (after `<`)" }
@@ -2320,7 +2320,7 @@ fn where_is(st: State) -> str {
 
 /// How the value of `{{ .. }}` at `st` is escaped, or why there cannot be a value here. The
 /// state moves on for a URL attribute.
-fn print_ctx(inout st: State) -> Result[u8, String] {
+private fn print_ctx(inout st: State) -> Result[u8, String] {
     let m = st.mode
     if st.env.lost != 0 { return Err(String.from(lost_why(st.env.lost))) }
     if st.env.ns && st.env.nsm > 0 { return Err(String.from("a value right after `<` inside <noscript> could complete `</noscript`, where a browser that runs scripts ends the element: write `&lt;`")) }
@@ -2425,17 +2425,17 @@ fn print_ctx(inout st: State) -> Result[u8, String] {
     Err("a value cannot go in {place}")
 }
 
-fn can_join(start: State, e: State) -> bool {
+private fn can_join(start: State, e: State) -> bool {
     (start.mode == M_IN_TAG || start.mode == M_STRICT || start.mode == M_AFTER_NAME) && (e.mode == M_ATTR_NAME || e.mode == M_AFTER_NAME || e.mode == M_VALUE_UNQ || e.mode == M_AFTER_UNQ || e.mode == M_IN_TAG || e.mode == M_STRICT) && start.tag == e.tag && start.closing == e.closing && start.flags == e.flags
 }
 
-fn needs_strict(start: State, e: State) -> bool {
+private fn needs_strict(start: State, e: State) -> bool {
     start.mode == M_STRICT || e.mode == M_ATTR_NAME || e.mode == M_VALUE_UNQ || e.mode == M_AFTER_UNQ || e.mode == M_STRICT
 }
 
 /// What a path that ended at `e` inside a tag knows about the tag's `type` once its last
 /// attribute is complete.
-fn closed_lx(e: State) -> Lex {
+private fn closed_lx(e: State) -> Lex {
     let mut t = e.copy()
     if t.mode == M_VALUE_UNQ || t.mode == M_AFTER_UNQ { type_done(inout t) }
     if t.mode == M_ATTR_NAME || t.mode == M_AFTER_NAME { no_value(inout t) }
@@ -2447,7 +2447,7 @@ fn closed_lx(e: State) -> Lex {
 /// `b` (`b` is `start` for a path that writes nothing); None when the two could be different
 /// places. Inside a tag, a path may add whole attributes: then only white space or `>` may
 /// follow.
-fn join2(start: State, a: State, b: State) -> Option[State] {
+private fn join2(start: State, a: State, b: State) -> Option[State] {
     if same(a, b) {
         let mut out = a.copy()
         out.lx = merge_lx(a.lx, b.lx)
@@ -2470,26 +2470,26 @@ fn join2(start: State, a: State, b: State) -> Option[State] {
 
 // ---------------------------------------------------------------- the parser
 
-type P = { name: String, src: String, i: usize, line: u32, col: u32, st: State, fors: List[String], depth: u32, blocks: List[String], parent: String, parent_line: u32, parent_col: u32, ws_seen: usize, nblock: u32 }
+private type P = { name: String, src: String, i: usize, line: u32, col: u32, st: State, fors: List[String], depth: u32, blocks: List[String], parent: String, parent_line: u32, parent_col: u32, ws_seen: usize, nblock: u32 }
 
 /// How deep `{% if %}`, `{% for %}` and `{% block %}` may nest (an `{% else if %}` counts).
-const MAX_NESTING: u32 = 64
+private const MAX_NESTING: u32 = 64
 
-const T_EOF: u8 = 0
-const T_END: u8 = 1
-const T_ELSE: u8 = 2
+private const T_EOF: u8 = 0
+private const T_END: u8 = 1
+private const T_ELSE: u8 = 2
 
-type Body = { nodes: List[Node], term: u8, cond: Option[Cond], line: u32, col: u32 }
+private type Body = { nodes: List[Node], term: u8, cond: Option[Cond], line: u32, col: u32 }
 
-type Tok = { kind: u8, text: String }
+private type Tok = { kind: u8, text: String }
 
-const TK_WORD: u8 = 1
-const TK_STR: u8 = 2
-const TK_OP: u8 = 3
+private const TK_WORD: u8 = 1
+private const TK_STR: u8 = 2
+private const TK_OP: u8 = 3
 
-fn err(p: P, line: u32, col: u32, msg: String) -> Error { Error(p.name.copy(), line, col, msg) }
+private fn err(p: P, line: u32, col: u32, msg: String) -> Error { Error(p.name.copy(), line, col, msg) }
 
-fn step(inout p: P) {
+private fn step(inout p: P) {
     if p.src.byte(p.i) == 10 {
         p.line += 1
         p.col = 1
@@ -2501,7 +2501,7 @@ fn step(inout p: P) {
 
 /// The text between the two-byte opener at `p.i` and the closer (`close` then `}`); `p` moves
 /// past the closer.
-fn read_tag(inout p: P, close: u8, what: str) -> Result[String, Error] {
+private fn read_tag(inout p: P, close: u8, what: str) -> Result[String, Error] {
     let line = p.line
     let col = p.col
     step(inout p)
@@ -2520,12 +2520,12 @@ fn read_tag(inout p: P, close: u8, what: str) -> Result[String, Error] {
     Err(err(p, line, col, "{what} is not closed"))
 }
 
-fn is_word_byte(c: u8) -> bool { is_alpha(c) || (c >= 48 && c <= 57) || c == 95 || c == 46 }
+private fn is_word_byte(c: u8) -> bool { is_alpha(c) || (c >= 48 && c <= 57) || c == 95 || c == 46 }
 
-fn tokens(p: P, s: String, line: u32, col: u32) -> Result[List[Tok], Error] { tokens2(p, s, line, col, false) }
+private fn tokens(p: P, s: String, line: u32, col: u32) -> Result[List[Tok], Error] { tokens2(p, s, line, col, false) }
 
 /// The tokens of a tag; `|` is one only in `{{ }}` (`pipes`).
-fn tokens2(p: P, s: String, line: u32, col: u32, pipes: bool) -> Result[List[Tok], Error] {
+private fn tokens2(p: P, s: String, line: u32, col: u32, pipes: bool) -> Result[List[Tok], Error] {
     let mut out: List[Tok] = List.new()
     let n = s.len()
     let mut i: usize = 0
@@ -2560,7 +2560,7 @@ fn tokens2(p: P, s: String, line: u32, col: u32, pipes: bool) -> Result[List[Tok
     Ok(out)
 }
 
-fn is_ident(s: String) -> bool {
+private fn is_ident(s: String) -> bool {
     if s.len() == 0 { return false }
     let c = s.byte(0)
     if !(is_alpha(c) || c == 95) { return false }
@@ -2570,7 +2570,7 @@ fn is_ident(s: String) -> bool {
     true
 }
 
-fn parse_path(p: P, w: String, line: u32, col: u32) -> Result[Path, Error] {
+private fn parse_path(p: P, w: String, line: u32, col: u32) -> Result[Path, Error] {
     let mut segs: List[String] = List.new()
     if w == String.from(".") { return Ok(Path(segs, line, col)) }
     let mut from: usize = 0
@@ -2591,7 +2591,7 @@ fn parse_path(p: P, w: String, line: u32, col: u32) -> Result[Path, Error] {
     Ok(Path(segs, line, col))
 }
 
-fn parse_cond(p: P, toks: List[Tok], from: usize, line: u32, col: u32) -> Result[Cond, Error] {
+private fn parse_cond(p: P, toks: List[Tok], from: usize, line: u32, col: u32) -> Result[Cond, Error] {
     let mut i = from
     let mut negate = false
     if i < toks.len() && toks[i].kind == TK_WORD && toks[i].text == String.from("not") {
@@ -2611,12 +2611,12 @@ fn parse_cond(p: P, toks: List[Tok], from: usize, line: u32, col: u32) -> Result
 
 /// A <font> whose attributes depend on the data: whether it has `color`, `face` or `size`
 /// (and so ends an <svg>) is not known.
-fn font_tag_varies(inout p: P) {
+private fn font_tag_varies(inout p: P) {
     let m = p.st.mode
     if m != M_TEXT && m != M_RCDATA && m != M_VALUE_DQ && m != M_VALUE_SQ && !p.st.closing && is(p.st.tag, "font") { p.st.env.fnt = 2 }
 }
 
-fn control_allowed(p: P, line: u32, col: u32, tag: str) -> Result[(), Error] {
+private fn control_allowed(p: P, line: u32, col: u32, tag: str) -> Result[(), Error] {
     let m = p.st.mode
     if m == M_TEXT || m == M_IN_TAG || m == M_STRICT || m == M_AFTER_NAME || m == M_VALUE_DQ || m == M_VALUE_SQ { return Ok(()) }
     if m == M_RCDATA && !rc_partial(p.st) { return Ok(()) }
@@ -2624,21 +2624,21 @@ fn control_allowed(p: P, line: u32, col: u32, tag: str) -> Result[(), Error] {
     Err(err(p, line, col, "{{% {tag} %}} cannot be used in {place}"))
 }
 
-fn text_only(p: P, line: u32, col: u32, tag: str) -> Result[(), Error] {
+private fn text_only(p: P, line: u32, col: u32, tag: str) -> Result[(), Error] {
     let m = p.st.mode
     if m == M_TEXT || (m == M_RCDATA && !rc_partial(p.st)) { return Ok(()) }
     let place = where_is(p.st)
     Err(err(p, line, col, "{{% {tag} %}} can only be used in text, not in {place}"))
 }
 
-fn blank(s: String) -> bool {
+private fn blank(s: String) -> bool {
     for i in 0..s.len() {
         if !is_space(s.byte(i)) { return false }
     }
     true
 }
 
-fn only_blank(nodes: List[Node]) -> bool {
+private fn only_blank(nodes: List[Node]) -> bool {
     for n in nodes {
         match n {
             Lit(t) => { if !blank(t) { return false } }
@@ -2649,7 +2649,7 @@ fn only_blank(nodes: List[Node]) -> bool {
 }
 
 /// The filters after a name: `| upper`, `| lower`, `| trim`, `| length`, `| default "text"`.
-fn parse_filters(p: P, toks: List[Tok], line: u32, col: u32) -> Result[List[Filter], Error] {
+private fn parse_filters(p: P, toks: List[Tok], line: u32, col: u32) -> Result[List[Filter], Error] {
     let mut out: List[Filter] = List.new()
     let mut i: usize = 1
     while i < toks.len() {
@@ -2676,7 +2676,7 @@ fn parse_filters(p: P, toks: List[Tok], line: u32, col: u32) -> Result[List[Filt
     Ok(out)
 }
 
-fn parse_print(inout p: P, inner: String, line: u32, col: u32) -> Result[Node, Error] {
+private fn parse_print(inout p: P, inner: String, line: u32, col: u32) -> Result[Node, Error] {
     let toks = tokens2(p, inner, line, col, true)?
     let mut piped = false
     for t in toks {
@@ -2697,7 +2697,7 @@ fn parse_print(inout p: P, inner: String, line: u32, col: u32) -> Result[Node, E
     }
 }
 
-fn parse_if(inout p: P, c: Cond, line: u32, col: u32) -> Result[Node, Error] {
+private fn parse_if(inout p: P, c: Cond, line: u32, col: u32) -> Result[Node, Error] {
     let start = p.st.copy()
     let b = parse_nodes(inout p)?
     if b.term == T_EOF { return Err(err(p, line, col, String.from("{{% if %}} has no {{% end %}}"))) }
@@ -2737,7 +2737,7 @@ fn parse_if(inout p: P, c: Cond, line: u32, col: u32) -> Result[Node, Error] {
     Ok(If(c, b.nodes, no))
 }
 
-fn parse_for(inout p: P, name: String, list: Path, line: u32, col: u32) -> Result[Node, Error] {
+private fn parse_for(inout p: P, name: String, list: Path, line: u32, col: u32) -> Result[Node, Error] {
     let mut start = p.st.copy()
     p.fors.push(name.copy())
     let b = parse_nodes(inout p)?
@@ -2780,7 +2780,7 @@ fn parse_for(inout p: P, name: String, list: Path, line: u32, col: u32) -> Resul
     Ok(For(name, list, b.nodes, empty))
 }
 
-fn parse_control(inout p: P, inner: String, line: u32, col: u32, inout nodes: List[Node]) -> Result[Option[Body], Error] {
+private fn parse_control(inout p: P, inner: String, line: u32, col: u32, inout nodes: List[Node]) -> Result[Option[Body], Error] {
     let toks = tokens(p, inner, line, col)?
     if toks.len() == 0 || toks[0].kind != TK_WORD { return Err(err(p, line, col, String.from("an empty {{% %}} tag"))) }
     let word = toks[0].text
@@ -2896,13 +2896,13 @@ fn parse_control(inout p: P, inner: String, line: u32, col: u32, inout nodes: Li
     Err(err(p, line, col, "unknown tag `{word}` (the tags are if, else, for, end, include, block, extends, super, raw)"))
 }
 
-fn skip_space(inout p: P) {
+private fn skip_space(inout p: P) {
     while p.i < p.src.len() && is_space(p.src.byte(p.i)) { step(inout p) }
 }
 
 /// Whether a tag that trims the white space before it (`{{{{-`, `{{%-`) begins at `j`. (Not a
 /// comment: `{{#- note -#}}` was a plain comment before white-space control existed.)
-fn trims_before(src: String, j: usize) -> bool {
+private fn trims_before(src: String, j: usize) -> bool {
     if j + 2 >= src.len() || src.byte(j) != 123 || src.byte(j + 2) != 45 { return false }
     let d = src.byte(j + 1)
     d == 123 || d == 37
@@ -2911,7 +2911,7 @@ fn trims_before(src: String, j: usize) -> bool {
 /// The `{{% end %}}` that closes a `{{% raw %}}` whose text begins at `from`: where the text
 /// stops (before the white space that `{{%- end %}}` trims), where the tag ends, and whether it
 /// trims the white space after it (`{{% end -%}}`). Nothing else is a tag in between.
-fn find_raw_end(src: String, from: usize) -> Option[(usize, usize, bool)] {
+private fn find_raw_end(src: String, from: usize) -> Option[(usize, usize, bool)] {
     let n = src.len()
     let mut i = from
     while i + 1 < n {
@@ -2947,7 +2947,7 @@ fn find_raw_end(src: String, from: usize) -> Option[(usize, usize, bool)] {
 
 /// Whether the tag at `i` (a `{{%`) is `{{% raw %}}`, the one control tag read inside a <script>
 /// or <style>.
-fn is_raw_tag_at(src: String, i: usize) -> bool {
+private fn is_raw_tag_at(src: String, i: usize) -> bool {
     let n = src.len()
     let mut j = i + 2
     if j < n && src.byte(j) == 45 { j += 1 }
@@ -2960,7 +2960,7 @@ fn is_raw_tag_at(src: String, i: usize) -> bool {
 /// The text of a tag without the `-` of white-space control at its ends, and whether the
 /// white space after the tag is trimmed. (The white space before `{{{{-` is left out by
 /// `parse_nodes` before the tag is reached.)
-fn tag_inner(inner: String) -> (String, bool) {
+private fn tag_inner(inner: String) -> (String, bool) {
     let mut a: usize = 0
     let mut b = inner.len()
     if b > a && inner.byte(a) == 45 { a += 1 }
@@ -2973,7 +2973,7 @@ fn tag_inner(inner: String) -> (String, bool) {
 }
 
 /// Nodes up to the end of the text or up to the `{% end %}` or `{% else %}` that closes them.
-fn parse_nodes(inout p: P) -> Result[Body, Error] {
+private fn parse_nodes(inout p: P) -> Result[Body, Error] {
     let mut nodes: List[Node] = List.new()
     let mut lit = p.i
     let n = p.src.len()
@@ -3037,7 +3037,7 @@ fn parse_nodes(inout p: P) -> Result[Body, Error] {
     Ok(Body(nodes, T_EOF, None, p.line, p.col))
 }
 
-fn parse_unit(name: String, text: String, old: bool) -> Result[Unit, Error] {
+private fn parse_unit(name: String, text: String, old: bool) -> Result[Unit, Error] {
     let mut p = P(name.copy(), text, 0, 1, 1, start_state(old), List.new(), 0, List.new(), String.from(""), 0, 0, 0, 0)
     let b = parse_nodes(inout p)?
     if p.st.mode != M_TEXT {
@@ -3060,14 +3060,14 @@ fn parse_unit(name: String, text: String, old: bool) -> Result[Unit, Error] {
 
 /// One template being followed inside another: where it began, and whether an include of
 /// itself at the same place was taken to end where it began.
-type Visit = { unit: usize, entry: State, exit: State, used: bool }
+private type Visit = { unit: usize, entry: State, exit: State, used: bool }
 
 /// Following nodes that are already parsed: the body of a loop from the place where it ends,
 /// and, with `units`, a linked template with each included template in the place where it is
 /// included. `name` is the template the nodes are from.
-type Fw = { units: List[Unit], name: String, active: List[Visit], memo: List[Visit] }
+private type Fw = { units: List[Unit], name: String, active: List[Visit], memo: List[Visit] }
 
-fn place_name(ctx: u8) -> str {
+private fn place_name(ctx: u8) -> str {
     if ctx == CTX_TEXT { return "text" }
     if ctx == CTX_ATTR { return "a quoted attribute value" }
     if ctx == CTX_URL || ctx == CTX_URL_PART || ctx == CTX_URL_UNQ { return "a URL attribute" }
@@ -3079,7 +3079,7 @@ fn place_name(ctx: u8) -> str {
 }
 
 /// Why the template that is followed is in another place than when it was parsed by itself.
-fn fw_note(fw: Fw) -> String {
+private fn fw_note(fw: Fw) -> String {
     if fw.units.len() == 0 { return String.from("") }
     if fw.active.len() == 0 { return String.from(" (with the templates it includes and the layout it extends in their places; the position may be in the layout)") }
     let v = fw.active[fw.active.len() - 1]
@@ -3087,7 +3087,7 @@ fn fw_note(fw: Fw) -> String {
     " (where `{u}` is included; by itself it is read from the start of a page)"
 }
 
-fn follow_for(inout fw: Fw, body: List[Node], inout st: State, line: u32, col: u32) -> Result[(), Error] {
+private fn follow_for(inout fw: Fw, body: List[Node], inout st: State, line: u32, col: u32) -> Result[(), Error] {
     let mut cur = st.copy()
     let mut rounds: u32 = 0
     while true {
@@ -3115,7 +3115,7 @@ fn follow_for(inout fw: Fw, body: List[Node], inout st: State, line: u32, col: u
 /// Whether what including unit `ti` at `st` does is known: it was followed from there before
 /// (`st` becomes where it ended), or it is being followed from there, and is taken to end
 /// there (which is checked when it has been followed).
-fn fw_known(inout fw: Fw, ti: usize, inout st: State) -> bool {
+private fn fw_known(inout fw: Fw, ti: usize, inout st: State) -> bool {
     for v in fw.memo {
         if v.unit == ti && v.entry == st {
             st = v.exit.copy()
@@ -3131,7 +3131,7 @@ fn fw_known(inout fw: Fw, ti: usize, inout st: State) -> bool {
     false
 }
 
-fn follow(inout fw: Fw, nodes: List[Node], inout st: State) -> Result[(), Error] {
+private fn follow(inout fw: Fw, nodes: List[Node], inout st: State) -> Result[(), Error] {
     for n in nodes {
         match n {
             Lit(t) => {
@@ -3242,7 +3242,7 @@ fn follow(inout fw: Fw, nodes: List[Node], inout st: State) -> Result[(), Error]
     Ok(())
 }
 
-fn has_include(nodes: List[Node]) -> bool {
+private fn has_include(nodes: List[Node]) -> bool {
     for n in nodes {
         match n {
             Include(_, _, _, _) => { return true }
@@ -3257,28 +3257,28 @@ fn has_include(nodes: List[Node]) -> bool {
 
 // ---------------------------------------------------------------- linking a set
 
-fn has_name(names: List[String], name: String) -> bool {
+private fn has_name(names: List[String], name: String) -> bool {
     for n in names {
         if n == name { return true }
     }
     false
 }
 
-fn has_index(xs: List[usize], x: usize) -> bool {
+private fn has_index(xs: List[usize], x: usize) -> bool {
     for y in xs {
         if y == x { return true }
     }
     false
 }
 
-fn find_unit(units: List[Unit], name: String) -> Option[usize] {
+private fn find_unit(units: List[Unit], name: String) -> Option[usize] {
     for i in 0..units.len() {
         if units[i].name == name { return Some(i) }
     }
     None
 }
 
-fn block_names(nodes: List[Node], inout out: List[String]) {
+private fn block_names(nodes: List[Node], inout out: List[String]) {
     for n in nodes {
         match n {
             Block(name, body, _, _) => {
@@ -3300,7 +3300,7 @@ fn block_names(nodes: List[Node], inout out: List[String]) {
 
 /// `nodes` with each `{% super %}` replaced by `inherited`, the layout's content of the block.
 /// (Not inside a block of its own: `{% super %}` is only accepted directly in a block.)
-fn with_super(nodes: List[Node], inherited: List[Node]) -> List[Node] {
+private fn with_super(nodes: List[Node], inherited: List[Node]) -> List[Node] {
     let mut out: List[Node] = List.new()
     for n in nodes {
         match n {
@@ -3313,7 +3313,7 @@ fn with_super(nodes: List[Node], inherited: List[Node]) -> List[Node] {
 }
 
 /// `nodes` with each block replaced by the block of that name in `over`, when there is one.
-fn replace_blocks(nodes: List[Node], over: List[Node]) -> List[Node] {
+private fn replace_blocks(nodes: List[Node], over: List[Node]) -> List[Node] {
     let mut out: List[Node] = List.new()
     for n in nodes {
         match n {
@@ -3342,7 +3342,7 @@ fn replace_blocks(nodes: List[Node], over: List[Node]) -> List[Node] {
 
 /// The nodes of unit `i` with its layouts applied; `seen` is the chain of templates being
 /// resolved (a template that extends itself, directly or not, is an error).
-fn resolved(units: List[Unit], i: usize, seen: List[usize]) -> Result[List[Node], Error] {
+private fn resolved(units: List[Unit], i: usize, seen: List[usize]) -> Result[List[Node], Error] {
     let u = units[i]
     if u.parent.len() == 0 { return Ok(u.nodes.copy()) }
     let at = Error(u.name.copy(), u.parent_line, u.parent_col, String.from(""))
@@ -3367,7 +3367,7 @@ fn resolved(units: List[Unit], i: usize, seen: List[usize]) -> Result[List[Node]
     Ok(replace_blocks(base, u.nodes))
 }
 
-fn check_includes(units: List[Unit], name: String, nodes: List[Node]) -> Result[(), Error] {
+private fn check_includes(units: List[Unit], name: String, nodes: List[Node]) -> Result[(), Error] {
     for n in nodes {
         match n {
             Include(target, _, line, col) => {
@@ -3390,7 +3390,7 @@ fn check_includes(units: List[Unit], name: String, nodes: List[Node]) -> Result[
 
 /// Parses every source, checks the HTML places of every value, applies the layouts and
 /// resolves the includes. The first error stops it.
-pub fn compile(sources: List[Source]) -> Result[Set, Error] {
+fn compile(sources: List[Source]) -> Result[Set, Error] {
     match compile_as(sources.copy(), false) {
         Ok(set) => Ok(set)
         Err(e) => {
@@ -3405,7 +3405,7 @@ pub fn compile(sources: List[Source]) -> Result[Set, Error] {
     }
 }
 
-fn compile_as(sources: List[Source], old: bool) -> Result[Set, Error] {
+private fn compile_as(sources: List[Source], old: bool) -> Result[Set, Error] {
     let mut units: List[Unit] = List.new()
     for s in sources {
         if s.name.len() == 0 { return Err(Error(String.from(""), 0, 0, String.from("a template needs a name"))) }
@@ -3433,7 +3433,7 @@ fn compile_as(sources: List[Source], old: bool) -> Result[Set, Error] {
 
 /// `compile`, or a trap with the error's text. For a `comptime` constant, where the trap is a
 /// compile error.
-pub fn must_compile(sources: List[Source]) -> Set {
+fn must_compile(sources: List[Source]) -> Set {
     match compile(sources) {
         Ok(s) => s
         Err(e) => {
@@ -3444,7 +3444,7 @@ pub fn must_compile(sources: List[Source]) -> Set {
 }
 
 /// Parses one template that includes and extends nothing.
-pub fn parse(text: String) -> Result[Template, Error] {
+fn parse(text: String) -> Result[Template, Error] {
     let mut srcs: List[Source] = List.new()
     srcs.push(Source(String.from("main"), text))
     match compile(srcs) {
@@ -3455,7 +3455,7 @@ pub fn parse(text: String) -> Result[Template, Error] {
 
 /// `parse`, or a trap with the error's text. For a `comptime` constant:
 /// `const PAGE: template.Template = comptime template.must_parse(embed("page.html"))`.
-pub fn must_parse(text: str) -> Template {
+fn must_parse(text: str) -> Template {
     match parse(String.from(text)) {
         Ok(t) => t
         Err(e) => {
@@ -3467,11 +3467,11 @@ pub fn must_parse(text: str) -> Template {
 
 // ---------------------------------------------------------------- checking against a type
 
-type Binding = { name: String, abs: List[String] }
+private type Binding = { name: String, abs: List[String] }
 
-type Checker = { units: List[Unit], probe: fn(List[String]) -> Kind }
+private type Checker = { units: List[Unit], probe: fn(List[String]) -> Kind }
 
-fn show_path(p: Path) -> String {
+private fn show_path(p: Path) -> String {
     if p.segs.len() == 0 { return String.from(".") }
     let mut s = String.from("")
     for i in 0..p.segs.len() {
@@ -3482,7 +3482,7 @@ fn show_path(p: Path) -> String {
 }
 
 /// The kind of what `path` names, or the error. `loop.x` is a scalar.
-fn kind_of(ck: Checker, unit: String, path: Path, root: List[String], env: List[Binding]) -> Result[Kind, Error] {
+private fn kind_of(ck: Checker, unit: String, path: Path, root: List[String], env: List[Binding]) -> Result[Kind, Error] {
     let mut abs: List[String] = List.new()
     let mut rest: usize = 0
     if path.segs.len() > 0 {
@@ -3519,7 +3519,7 @@ fn kind_of(ck: Checker, unit: String, path: Path, root: List[String], env: List[
 }
 
 /// Whether something of kind `k` can be printed at a place of kind `ctx`.
-fn check_printed(unit: String, whole: String, k: Kind, ctx: u8, line: u32, col: u32) -> Result[(), Error] {
+private fn check_printed(unit: String, whole: String, k: Kind, ctx: u8, line: u32, col: u32) -> Result[(), Error] {
     match k {
         KList => {
             if !ctx_is_json(ctx) { return Err(Error(unit.copy(), line, col, "`{whole}` is a list: it cannot be printed (use {{% for %}})")) }
@@ -3540,7 +3540,7 @@ fn check_printed(unit: String, whole: String, k: Kind, ctx: u8, line: u32, col: 
 
 /// The kind a filter makes of a value of kind `k`, or why it cannot be applied. The same
 /// rules as `apply_filter` when the template is rendered.
-fn filtered_kind(f: u8, k: Kind) -> Result[Kind, String] {
+private fn filtered_kind(f: u8, k: Kind) -> Result[Kind, String] {
     if f == FL_DEFAULT { return Ok(k) }
     match k {
         KAny => Ok(KAny)
@@ -3555,7 +3555,7 @@ fn filtered_kind(f: u8, k: Kind) -> Result[Kind, String] {
     }
 }
 
-fn check_nodes(ck: Checker, unit: String, nodes: List[Node], root: List[String], env: List[Binding], depth: u32) -> Result[(), Error] {
+private fn check_nodes(ck: Checker, unit: String, nodes: List[Node], root: List[String], env: List[Binding], depth: u32) -> Result[(), Error] {
     for n in nodes {
         match n {
             Lit(_) => {}
@@ -3659,12 +3659,12 @@ fn check_nodes(ck: Checker, unit: String, nodes: List[Node], root: List[String],
     Ok(())
 }
 
-const MAX_CHECK_DEPTH: u32 = 8
+private const MAX_CHECK_DEPTH: u32 = 8
 
 /// Compares the template `name` of `set` (and what it includes) with the type `T`: every name
 /// must be a field `T` has, every `{% for %}` must go over a list, nothing but text, numbers,
 /// booleans, enums and `TrustedHtml` is printed, and `TrustedHtml` only in text.
-pub fn check_named[T: TemplateData](set: Set, name: str) -> Result[(), Error] {
+fn check_named[T: TemplateData](set: Set, name: str) -> Result[(), Error] {
     let ui = match find_unit(set.units, String.from(name)) {
         Some(i) => i
         None => { return Err(Error(String.from(name), 0, 0, String.from("no template with this name"))) }
@@ -3674,7 +3674,7 @@ pub fn check_named[T: TemplateData](set: Set, name: str) -> Result[(), Error] {
 }
 
 /// `check_named` for a single template.
-pub fn check[T: TemplateData](t: Template) -> Result[(), Error] {
+fn check[T: TemplateData](t: Template) -> Result[(), Error] {
     match check_named[T](t.set, "main") {
         Ok(_) => Ok(())
         Err(e) => Err(Error(String.from(""), e.line, e.col, e.msg))
@@ -3686,7 +3686,7 @@ pub fn check[T: TemplateData](t: Template) -> Result[(), Error] {
 /// `comptime template.must_check_named[Page](template.must_compile(..), "page")`.
 /// (One constant, not two: in Eider 0.10 a second constant that reads a failed one stops the
 /// compiler without the error's text.)
-pub fn must_check_named[T: TemplateData](set: Set, name: str) -> Set {
+fn must_check_named[T: TemplateData](set: Set, name: str) -> Set {
     match check_named[T](set, name) {
         Ok(_) => {}
         Err(e) => { panic(error_text(e)) }
@@ -3696,7 +3696,7 @@ pub fn must_check_named[T: TemplateData](set: Set, name: str) -> Set {
 
 /// `t` itself when `check[T](t)` finds nothing; a trap with the error's text otherwise:
 /// `comptime template.must_check[Page](template.must_parse(embed("page.html")))`.
-pub fn must_check[T: TemplateData](t: Template) -> Template {
+fn must_check[T: TemplateData](t: Template) -> Template {
     match check[T](t) {
         Ok(_) => {}
         Err(e) => { panic(error_text(e)) }
@@ -3706,13 +3706,13 @@ pub fn must_check[T: TemplateData](t: Template) -> Template {
 
 // ---------------------------------------------------------------- rendering
 
-type Frame = { name: String, value: Value, index: usize, len: usize }
+private type Frame = { name: String, value: Value, index: usize, len: usize }
 
-type Scope = { root: Value, frames: List[Frame] }
+private type Scope = { root: Value, frames: List[Frame] }
 
-const MAX_INCLUDE_DEPTH: u32 = 64
+private const MAX_INCLUDE_DEPTH: u32 = 64
 
-fn field_of(v: Value, seg: String) -> Result[Value, String] {
+private fn field_of(v: Value, seg: String) -> Result[Value, String] {
     match v {
         Record(fs) => {
             for f in fs {
@@ -3725,7 +3725,7 @@ fn field_of(v: Value, seg: String) -> Result[Value, String] {
     }
 }
 
-fn resolve(sc: Scope, path: Path) -> Result[Value, String] {
+private fn resolve(sc: Scope, path: Path) -> Result[Value, String] {
     let mut v = sc.root.copy()
     let mut rest: usize = 0
     if path.segs.len() > 0 {
@@ -3754,7 +3754,7 @@ fn resolve(sc: Scope, path: Path) -> Result[Value, String] {
     Ok(v)
 }
 
-fn truthy(v: Value) -> bool {
+private fn truthy(v: Value) -> bool {
     match v {
         Null => false
         Bool(b) => b
@@ -3768,7 +3768,7 @@ fn truthy(v: Value) -> bool {
 }
 
 /// The text a printable value prints as; Err for a list or a record.
-fn scalar_text(v: Value) -> Result[String, String] {
+private fn scalar_text(v: Value) -> Result[String, String] {
     match v {
         Null => Ok(String.from(""))
         Bool(b) => Ok(String.from(if b { "true" } else { "false" }))
@@ -3781,12 +3781,12 @@ fn scalar_text(v: Value) -> Result[String, String] {
     }
 }
 
-fn push_text(inout out: List[u8], s: str) {
+private fn push_text(inout out: List[u8], s: str) {
     for b in s.bytes() { out.push(b) }
 }
 
 /// Whether `s` is a JSON number (what an integer or a finite float prints as).
-fn json_number(s: String) -> bool {
+private fn json_number(s: String) -> bool {
     let mut digits = false
     for i in 0..s.len() {
         let b = s.byte(i)
@@ -3803,7 +3803,7 @@ fn json_number(s: String) -> bool {
 /// no `<`, `>`, `&`, quote inside a string, or line separator: it can stand in a script and in
 /// a JSON data block. A float that is not finite is `null`. In script (`js`) a record with a
 /// key `__proto__` is an error: there an object literal with that key sets the prototype.
-fn json_into(inout out: List[u8], v: Value, js: bool) -> Result[(), String] {
+private fn json_into(inout out: List[u8], v: Value, js: bool) -> Result[(), String] {
     match v {
         Null => { push_text(inout out, "null") }
         Bool(b) => { push_text(inout out, if b { "true" } else { "false" }) }
@@ -3854,7 +3854,7 @@ fn json_into(inout out: List[u8], v: Value, js: bool) -> Result[(), String] {
 
 /// A whole value in script or in a JSON data block. Numbers, `true`, `false` and `null` get a
 /// space on each side, so that they cannot join the text around them (`x-{{ n }}` with -1).
-fn emit_json(inout out: List[u8], ctx: u8, v: Value) -> Result[(), String] {
+private fn emit_json(inout out: List[u8], ctx: u8, v: Value) -> Result[(), String] {
     let mut j: List[u8] = List.new()
     let bare = match v {
         Text(_) => false
@@ -3874,9 +3874,9 @@ fn emit_json(inout out: List[u8], ctx: u8, v: Value) -> Result[(), String] {
     Ok(())
 }
 
-fn upper_byte(b: u8) -> u8 { if b >= 97 && b <= 122 { b - 32 } else { b } }
+private fn upper_byte(b: u8) -> u8 { if b >= 97 && b <= 122 { b - 32 } else { b } }
 
-fn text_from(b: List[u8]) -> String {
+private fn text_from(b: List[u8]) -> String {
     match String.from_bytes(b) {
         Ok(s) => s
         Err(_) => String.from("")
@@ -3884,7 +3884,7 @@ fn text_from(b: List[u8]) -> String {
 }
 
 /// One filter applied to a value. `upper` and `lower` change ASCII letters only.
-fn apply_filter(f: Filter, v: Value) -> Result[Value, String] {
+private fn apply_filter(f: Filter, v: Value) -> Result[Value, String] {
     if f.kind == FL_DEFAULT {
         return match v {
             Null => Ok(Text(f.arg.copy()))
@@ -3928,7 +3928,7 @@ fn apply_filter(f: Filter, v: Value) -> Result[Value, String] {
 }
 
 /// Writes the value `v` at a place of kind `ctx`.
-fn print_value(inout out: List[u8], ctx: u8, v: Value) -> Result[(), String] {
+private fn print_value(inout out: List[u8], ctx: u8, v: Value) -> Result[(), String] {
     if ctx_is_json(ctx) { return emit_json(inout out, ctx, v) }
     match v {
         Trusted(html) => {
@@ -3943,7 +3943,7 @@ fn print_value(inout out: List[u8], ctx: u8, v: Value) -> Result[(), String] {
     Ok(())
 }
 
-fn emit(inout out: List[u8], ctx: u8, text: List[u8]) {
+private fn emit(inout out: List[u8], ctx: u8, text: List[u8]) {
     if ctx > CTX_URL_PART {
         emit_new(inout out, ctx, text)
         return
@@ -3963,7 +3963,7 @@ fn emit(inout out: List[u8], ctx: u8, text: List[u8]) {
 }
 
 /// The places added in 0.10.1.
-fn emit_new(inout out: List[u8], ctx: u8, text: List[u8]) {
+private fn emit_new(inout out: List[u8], ctx: u8, text: List[u8]) {
     if ctx == CTX_JS_STR {
         escape.js_string_into(inout out, text)
     } else if ctx == CTX_CSS_STR {
@@ -4006,7 +4006,7 @@ fn emit_new(inout out: List[u8], ctx: u8, text: List[u8]) {
     }
 }
 
-fn cond_holds(sc: Scope, c: Cond) -> Result[bool, String] {
+private fn cond_holds(sc: Scope, c: Cond) -> Result[bool, String] {
     let v = resolve(sc, c.path)?
     let mut r = false
     if c.cmp == 0 {
@@ -4026,7 +4026,7 @@ fn cond_holds(sc: Scope, c: Cond) -> Result[bool, String] {
 
 /// A writer that is never written to: what `render` (which returns the whole text) passes
 /// where `render_to` passes its writer.
-type NoWriter = { n: u8 }
+private type NoWriter = { n: u8 }
 
 impl stream.Writer for NoWriter {
     fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] { Ok(data.len()) }
@@ -4036,10 +4036,10 @@ impl stream.Writer for NoWriter {
 }
 
 /// How much output `render_to` collects before it writes it.
-const CHUNK: usize = 4096
+private const CHUNK: usize = 4096
 
 /// Writes all of `out` to `w` and empties it.
-fn drain[W: stream.Writer](unit: String, inout out: List[u8], inout w: W) -> Result[(), Error] uses W.write {
+private fn drain[W: stream.Writer](unit: String, inout out: List[u8], inout w: W) -> Result[(), Error] uses W.write {
     let mut at: usize = 0
     // a writer that takes a few bytes at a time is offered about twice what it took last, so
     // that the bytes it leaves are not copied for it again and again
@@ -4062,7 +4062,7 @@ fn drain[W: stream.Writer](unit: String, inout out: List[u8], inout w: W) -> Res
 
 /// Writes `nodes` to `out`; once `out` holds `limit` bytes it is written to `w` and emptied
 /// (`limit` 0: never, `w` is not used).
-fn render_nodes[W: stream.Writer](set: Set, unit: String, nodes: List[Node], inout sc: Scope, inout out: List[u8], depth: u32, inout w: W, limit: usize) -> Result[(), Error] uses W.write {
+private fn render_nodes[W: stream.Writer](set: Set, unit: String, nodes: List[Node], inout sc: Scope, inout out: List[u8], depth: u32, inout w: W, limit: usize) -> Result[(), Error] uses W.write {
     for n in nodes {
         if limit > 0 && out.len() >= limit { drain(unit, inout out, inout w)? }
         match n {
@@ -4152,7 +4152,7 @@ fn render_nodes[W: stream.Writer](set: Set, unit: String, nodes: List[Node], ino
     Ok(())
 }
 
-fn render_value(set: Set, name: String, v: Value) -> Result[String, Error] {
+private fn render_value(set: Set, name: String, v: Value) -> Result[String, Error] {
     let ui = match find_unit(set.units, name) {
         Some(i) => i
         None => { return Err(Error(name.copy(), 0, 0, String.from("no template with this name"))) }
@@ -4167,7 +4167,7 @@ fn render_value(set: Set, name: String, v: Value) -> Result[String, Error] {
     }
 }
 
-fn render_value_to[W: stream.Writer](set: Set, name: String, v: Value, inout w: W) -> Result[(), Error] uses W.write {
+private fn render_value_to[W: stream.Writer](set: Set, name: String, v: Value, inout w: W) -> Result[(), Error] uses W.write {
     let ui = match find_unit(set.units, name) {
         Some(i) => i
         None => { return Err(Error(name.copy(), 0, 0, String.from("no template with this name"))) }

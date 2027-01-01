@@ -27,14 +27,14 @@
 
 /// What an unsafe URL is replaced by when a template is rendered: a fragment link that goes
 /// nowhere, easy to find in the output and in logs.
-pub const UNSAFE_URL: str = "#unsafe-url"
+const UNSAFE_URL: str = "#unsafe-url"
 
-fn push_str(inout out: List[u8], s: str) {
+private fn push_str(inout out: List[u8], s: str) {
     for b in s.bytes() { out.push(b) }
 }
 
 /// Appends `s` to `out` with `& < > " ' `` ` `` as character references.
-pub fn html_into(inout out: List[u8], s: List[u8]) {
+fn html_into(inout out: List[u8], s: List[u8]) {
     for b in s {
         if b == 38 { push_str(inout out, "&amp;") }
         else if b == 60 { push_str(inout out, "&lt;") }
@@ -46,7 +46,7 @@ pub fn html_into(inout out: List[u8], s: List[u8]) {
     }
 }
 
-fn text_of(b: List[u8]) -> String {
+private fn text_of(b: List[u8]) -> String {
     // the escapers keep valid UTF-8 valid: they replace ASCII bytes by ASCII text, or encode
     // every byte of a sequence
     match String.from_bytes(b) {
@@ -56,43 +56,43 @@ fn text_of(b: List[u8]) -> String {
 }
 
 /// `s` for element text or a quoted attribute value.
-pub fn html(s: String) -> String {
+fn html(s: String) -> String {
     let mut out: List[u8] = List.new()
     html_into(inout out, s.bytes())
     text_of(out)
 }
 
-fn hex_digit(v: u8) -> u8 { if v < 10 { 48 + v } else { 55 + v } }
+private fn hex_digit(v: u8) -> u8 { if v < 10 { 48 + v } else { 55 + v } }
 
-fn push_pct(inout out: List[u8], b: u8) {
+private fn push_pct(inout out: List[u8], b: u8) {
     out.push(37)
     out.push(hex_digit(b >> 4))
     out.push(hex_digit(b & 15))
 }
 
-fn is_alnum(b: u8) -> bool { (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
+private fn is_alnum(b: u8) -> bool { (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
 
-fn is_unreserved(b: u8) -> bool { is_alnum(b) || b == 45 || b == 46 || b == 95 || b == 126 }
+private fn is_unreserved(b: u8) -> bool { is_alnum(b) || b == 45 || b == 46 || b == 95 || b == 126 }
 
 /// Appends `s` percent-encoded as one URL component (RFC 3986 section 2.3: only the unreserved
 /// bytes are kept).
-pub fn url_part_into(inout out: List[u8], s: List[u8]) {
+fn url_part_into(inout out: List[u8], s: List[u8]) {
     for b in s {
         if is_unreserved(b) { out.push(b) } else { push_pct(inout out, b) }
     }
 }
 
 /// `s` percent-encoded as one URL component.
-pub fn url_part(s: String) -> String {
+fn url_part(s: String) -> String {
     let mut out: List[u8] = List.new()
     url_part_into(inout out, s.bytes())
     text_of(out)
 }
 
-fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
+private fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
 
 /// Whether `scheme` (any case) is on the allow-list: http, https, mailto, tel.
-pub fn scheme_allowed(scheme: List[u8]) -> bool {
+fn scheme_allowed(scheme: List[u8]) -> bool {
     let mut l: List[u8] = List.new()
     for b in scheme { l.push(lower(b)) }
     l == "http".bytes() || l == "https".bytes() || l == "mailto".bytes() || l == "tel".bytes()
@@ -100,14 +100,14 @@ pub fn scheme_allowed(scheme: List[u8]) -> bool {
 
 /// The bytes `a` up to `b` of `s`. (Not `List.slice`: the templates are also parsed in
 /// `comptime` constants, and the compiler's evaluator does not run that method in Eider 0.10.)
-pub fn sub(s: List[u8], a: usize, b: usize) -> List[u8] {
+fn sub(s: List[u8], a: usize, b: usize) -> List[u8] {
     let mut out: List[u8] = List.new()
     for i in a..b { out.push(s[i]) }
     out
 }
 
 /// `s` without the leading and trailing bytes a browser strips from a URL (C0 controls and space).
-fn url_trim(s: List[u8]) -> List[u8] {
+private fn url_trim(s: List[u8]) -> List[u8] {
     let mut a: usize = 0
     let mut b = s.len()
     while a < b && s[a] <= 32 { a += 1 }
@@ -120,7 +120,7 @@ fn url_trim(s: List[u8]) -> List[u8] {
 /// point makes the URL unsafe (browsers drop tabs and newlines inside a URL, so
 /// `java<tab>script:` is a scheme to them), and so does any text before the `:` that is not
 /// an allowed scheme (`a b:c` is refused although a browser reads it as a relative URL).
-pub fn url_is_safe(s: List[u8]) -> bool {
+fn url_is_safe(s: List[u8]) -> bool {
     let t = url_trim(s)
     for i in 0..t.len() {
         let b = t[i]
@@ -131,7 +131,7 @@ pub fn url_is_safe(s: List[u8]) -> bool {
     true
 }
 
-fn url_keeps(b: u8) -> bool {
+private fn url_keeps(b: u8) -> bool {
     if is_unreserved(b) { return true }
     // the reserved bytes of RFC 3986 section 2.2 and `%` (an existing escape stays as it is)
     b == 58 || b == 47 || b == 63 || b == 35 || b == 91 || b == 93 || b == 64 || b == 33 || b == 36 || b == 38 || b == 39 || b == 40 || b == 41 || b == 42 || b == 43 || b == 44 || b == 59 || b == 61 || b == 37
@@ -140,7 +140,7 @@ fn url_keeps(b: u8) -> bool {
 /// Appends the URL `s`, trimmed and with every byte outside RFC 3986's reserved and unreserved
 /// sets percent-encoded, when `url_is_safe(s)`; returns false and appends nothing otherwise.
 /// The result may hold `&` and `'`: pass it through `html` before it goes into an attribute.
-pub fn url_into(inout out: List[u8], s: List[u8]) -> bool {
+fn url_into(inout out: List[u8], s: List[u8]) -> bool {
     if !url_is_safe(s) { return false }
     for b in url_trim(s) {
         if url_keeps(b) { out.push(b) } else { push_pct(inout out, b) }
@@ -149,7 +149,7 @@ pub fn url_into(inout out: List[u8], s: List[u8]) -> bool {
 }
 
 /// The URL `s` normalized, or None when its scheme is not allowed (see `url_is_safe`).
-pub fn url(s: String) -> Option[String] {
+fn url(s: String) -> Option[String] {
     let mut out: List[u8] = List.new()
     if !url_into(inout out, s.bytes()) { return None }
     Some(text_of(out))
@@ -159,15 +159,15 @@ pub fn url(s: String) -> Option[String] {
 
 /// What a CSS value that is not safe is replaced by when a template is rendered: an identifier
 /// that means nothing, so the declaration it is in is dropped or does nothing.
-pub const UNSAFE_CSS: str = "unsafe-css"
+const UNSAFE_CSS: str = "unsafe-css"
 
-fn low_hex(v: u8) -> u8 { if v < 10 { 48 + v } else { 87 + v } }
+private fn low_hex(v: u8) -> u8 { if v < 10 { 48 + v } else { 87 + v } }
 
 /// Appends `s` as the content of a JavaScript or JSON string literal: ASCII letters, digits,
 /// space and `_ - . ,` stay, every other ASCII byte becomes `\u00XX` (so no quote, backslash,
 /// line end, `<`, `>`, `&`, `/`, backquote, `$` or brace is written), U+2028 and U+2029 become
 /// `\u2028` and `\u2029`, and other characters outside ASCII stay.
-pub fn js_string_into(inout out: List[u8], s: List[u8]) {
+fn js_string_into(inout out: List[u8], s: List[u8]) {
     let n = s.len()
     let mut i: usize = 0
     while i < n {
@@ -189,7 +189,7 @@ pub fn js_string_into(inout out: List[u8], s: List[u8]) {
 }
 
 /// `s` as the content of a JavaScript or JSON string literal (without the quotes).
-pub fn js_string(s: String) -> String {
+fn js_string(s: String) -> String {
     let mut out: List[u8] = List.new()
     js_string_into(inout out, s.bytes())
     text_of(out)
@@ -198,7 +198,7 @@ pub fn js_string(s: String) -> String {
 /// Appends `s` as the content of a CSS string: ASCII letters, digits and space stay, every
 /// other ASCII byte becomes a hexadecimal escape followed by a space (`\22 `), NUL becomes
 /// `\fffd `, characters outside ASCII stay.
-pub fn css_string_into(inout out: List[u8], s: List[u8]) {
+fn css_string_into(inout out: List[u8], s: List[u8]) {
     for b in s {
         if is_alnum(b) || b == 32 || b >= 128 {
             out.push(b)
@@ -214,7 +214,7 @@ pub fn css_string_into(inout out: List[u8], s: List[u8]) {
 }
 
 /// `s` as the content of a CSS string (without the quotes).
-pub fn css_string(s: String) -> String {
+fn css_string(s: String) -> String {
     let mut out: List[u8] = List.new()
     css_string_into(inout out, s.bytes())
     text_of(out)
@@ -224,7 +224,7 @@ pub fn css_string(s: String) -> String {
 /// space, `# % . , - + _` and characters outside ASCII, and no `--`. Such a value holds no
 /// quote, bracket, `:`, `;`, `/`, backslash or brace: it cannot end its declaration, call a
 /// function, start a comment or name a URL.
-pub fn css_value_is_safe(s: List[u8]) -> bool {
+fn css_value_is_safe(s: List[u8]) -> bool {
     for i in 0..s.len() {
         let b = s[i]
         let ok = is_alnum(b) || b == 32 || b == 35 || b == 37 || b == 46 || b == 44 || b == 45 || b == 43 || b == 95 || b >= 128
@@ -234,7 +234,7 @@ pub fn css_value_is_safe(s: List[u8]) -> bool {
     true
 }
 
-fn paint_fn(name: List[u8]) -> bool {
+private fn paint_fn(name: List[u8]) -> bool {
     let names = List["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "calc", "min", "max", "clamp", "blur", "brightness", "contrast", "drop-shadow", "grayscale", "hue-rotate", "invert", "opacity", "saturate", "sepia", "inset", "circle", "ellipse", "polygon"]
     for n in names {
         if name == n.bytes() { return true }
@@ -247,7 +247,7 @@ fn paint_fn(name: List[u8]) -> bool {
 /// a colour, a keyword, numbers, one of the colour, filter and shape functions, or `url(#id)`,
 /// a reference into the same document. Any other `url(..)` would load what it names; other
 /// functions, quotes and backslashes (which can spell `url`) are not accepted either.
-pub fn paint_is_safe(s: List[u8]) -> bool {
+fn paint_is_safe(s: List[u8]) -> bool {
     let n = s.len()
     let mut i: usize = 0
     while i < n {
@@ -281,11 +281,11 @@ pub fn paint_is_safe(s: List[u8]) -> bool {
 }
 
 /// `s` itself when `css_value_is_safe`, else None.
-pub fn css_value(s: String) -> Option[String] {
+fn css_value(s: String) -> Option[String] {
     if css_value_is_safe(s.bytes()) { Some(s) } else { None }
 }
 
-fn push_dec(inout out: List[u8], b: u8) {
+private fn push_dec(inout out: List[u8], b: u8) {
     if b >= 100 { out.push(48 + b / 100) }
     if b >= 10 { out.push(48 + (b / 10) % 10) }
     out.push(48 + b % 10)
@@ -295,7 +295,7 @@ fn push_dec(inout out: List[u8], b: u8) {
 /// other ASCII byte becomes a numeric character reference (`&#32;`; NUL becomes `&#65533;`),
 /// characters outside ASCII stay. An empty `s` appends nothing: an attribute whose whole
 /// unquoted value is empty must be written `""` by the caller.
-pub fn attr_unquoted_into(inout out: List[u8], s: List[u8]) {
+fn attr_unquoted_into(inout out: List[u8], s: List[u8]) {
     for b in s {
         if is_alnum(b) || b == 45 || b == 95 || b == 46 || b >= 128 {
             out.push(b)
@@ -311,7 +311,7 @@ pub fn attr_unquoted_into(inout out: List[u8], s: List[u8]) {
 }
 
 /// `s` for an unquoted attribute value; `""` (two quotes) when `s` is empty.
-pub fn attr_unquoted(s: String) -> String {
+fn attr_unquoted(s: String) -> String {
     if s.len() == 0 { return String.from("\"\"") }
     let mut out: List[u8] = List.new()
     attr_unquoted_into(inout out, s.bytes())
@@ -321,7 +321,7 @@ pub fn attr_unquoted(s: String) -> String {
 /// Appends `s` for the inside of an HTML comment: as `html_into`, and `-` becomes `&#45;`. A
 /// comment has no character references, so a reader of the page's source sees `&#45;`; what
 /// matters is that the result holds no `-`, `<` or `>` and so cannot end the comment.
-pub fn comment_into(inout out: List[u8], s: List[u8]) {
+fn comment_into(inout out: List[u8], s: List[u8]) {
     for b in s {
         if b == 45 {
             push_str(inout out, "&#45;")
@@ -334,7 +334,7 @@ pub fn comment_into(inout out: List[u8], s: List[u8]) {
 }
 
 /// `s` for the inside of an HTML comment.
-pub fn comment(s: String) -> String {
+fn comment(s: String) -> String {
     let mut out: List[u8] = List.new()
     comment_into(inout out, s.bytes())
     text_of(out)

@@ -66,21 +66,21 @@ A template reads a `template.Value`: `Null`, `Bool`, `Int`, `Float`, `Text`, `Tr
 
 ```eider,ignore
 // template
-pub type Error = { template: String, line: u32, col: u32, msg: String }
-pub fn error_text(e: Error) -> String                    // name:line:col: message
+type Error = { template: String, line: u32, col: u32, msg: String }
+fn error_text(e: Error) -> String                    // name:line:col: message
 
-pub type Source = { name: String, text: String }
-pub fn source(name: str, text: str) -> Source
+type Source = { name: String, text: String }
+fn source(name: str, text: str) -> Source
 
-pub fn parse(text: String) -> Result[Template, Error]    // one template
-pub fn must_parse(text: str) -> Template                 // traps with the error's text: for comptime
-pub fn compile(sources: List[Source]) -> Result[Set, Error]   // templates that include and extend each other
-pub fn must_compile(sources: List[Source]) -> Set
+fn parse(text: String) -> Result[Template, Error]    // one template
+fn must_parse(text: str) -> Template                 // traps with the error's text: for comptime
+fn compile(sources: List[Source]) -> Result[Set, Error]   // templates that include and extend each other
+fn must_compile(sources: List[Source]) -> Set
 
-pub fn check[T: TemplateData](t: Template) -> Result[(), Error]
-pub fn check_named[T: TemplateData](set: Set, name: str) -> Result[(), Error]
-pub fn must_check[T: TemplateData](t: Template) -> Template          // returns `t`; traps on an error
-pub fn must_check_named[T: TemplateData](set: Set, name: str) -> Set // returns `set`; traps on an error
+fn check[T: TemplateData](t: Template) -> Result[(), Error]
+fn check_named[T: TemplateData](set: Set, name: str) -> Result[(), Error]
+fn must_check[T: TemplateData](t: Template) -> Template          // returns `t`; traps on an error
+fn must_check_named[T: TemplateData](set: Set, name: str) -> Set // returns `set`; traps on an error
 
 impl Template {
     fn render[T: TemplateData](self, data: T) -> Result[String, Error]
@@ -92,26 +92,26 @@ impl Set {
     fn names(self) -> List[String]
 }
 
-pub type TrustedHtml = { html: String }
-pub fn trusted_html(html: String) -> TrustedHtml
-pub type Value = | Null | Bool(b: bool) | Int(n: i64) | Float(x: f64) | Text(s: String) | Trusted(html: String) | Items(items: List[Value]) | Record(fields: List[Field])
-pub type Field = { name: String, value: Value }
-pub trait TemplateData { fn value(self) -> Value; fn probe(path: List[String], at: usize) -> Kind }
+type TrustedHtml = { html: String }
+fn trusted_html(html: String) -> TrustedHtml
+type Value = | Null | Bool(b: bool) | Int(n: i64) | Float(x: f64) | Text(s: String) | Trusted(html: String) | Items(items: List[Value]) | Record(fields: List[Field])
+type Field = { name: String, value: Value }
+trait TemplateData { fn value(self) -> Value; fn probe(path: List[String], at: usize) -> Kind }
 
 // template.escape: the escapers, usable on their own
-pub fn html(s: String) -> String                 // text and quoted attribute values
-pub fn url_part(s: String) -> String             // one URL component, percent-encoded
-pub fn url(s: String) -> Option[String]          // a whole URL; None unless relative or http, https, mailto, tel
-pub fn url_is_safe(s: List[u8]) -> bool
-pub const UNSAFE_URL: str = "#unsafe-url"
-pub fn js_string(s: String) -> String            // the content of a script or JSON string literal
-pub fn css_string(s: String) -> String           // the content of a CSS string
-pub fn css_value(s: String) -> Option[String]    // a CSS value outside a string: itself, or None
-pub fn css_value_is_safe(s: List[u8]) -> bool
-pub fn paint_is_safe(s: List[u8]) -> bool        // a value of `fill`, `stroke`, `filter`, ..: no `url(..)` but `url(#id)`
-pub const UNSAFE_CSS: str = "unsafe-css"
-pub fn attr_unquoted(s: String) -> String        // an unquoted attribute value (`""` when empty)
-pub fn comment(s: String) -> String              // text inside an HTML comment
+fn html(s: String) -> String                 // text and quoted attribute values
+fn url_part(s: String) -> String             // one URL component, percent-encoded
+fn url(s: String) -> Option[String]          // a whole URL; None unless relative or http, https, mailto, tel
+fn url_is_safe(s: List[u8]) -> bool
+const UNSAFE_URL: str = "#unsafe-url"
+fn js_string(s: String) -> String            // the content of a script or JSON string literal
+fn css_string(s: String) -> String           // the content of a CSS string
+fn css_value(s: String) -> Option[String]    // a CSS value outside a string: itself, or None
+fn css_value_is_safe(s: List[u8]) -> bool
+fn paint_is_safe(s: List[u8]) -> bool        // a value of `fill`, `stroke`, `filter`, ..: no `url(..)` but `url(#id)`
+const UNSAFE_CSS: str = "unsafe-css"
+fn attr_unquoted(s: String) -> String        // an unquoted attribute value (`""` when empty)
+fn comment(s: String) -> String              // text inside an HTML comment
 ```
 
 `render_to` writes the page to a `std.stream` writer about 4 KB at a time instead of building one `String`. It does not flush the writer. Unlike `render`, an error (data that does not fit, or the writer's own) can come after part of the page was written, so run `check` first and treat an `Err` as a broken response. It needs the capabilities of the writer's `write` (`io` for the writers of `std.stream`); the package itself still needs no grant.
