@@ -8,7 +8,7 @@ EIDER_TOOLCHAIN=../eider-lang sh scripts/test.sh   # the same, against an eider-
 
 The scripts use the toolchain [`eider`](https://github.com/eider-lang/eider-lang/blob/main/docs/site/tooling/eider.md)
 picks: `$EIDER_TOOLCHAIN` (an installed toolchain's directory, or an eider-lang checkout for
-unreleased work), else the installed release for `eider.toml`'s `eider = "0.12"`. The toolchain's
+unreleased work), else the installed release for `eider.toml`'s `eider = "0.13"`. The toolchain's
 `VERSION` must have this package's MAJOR.MINOR, else they stop with exit 2 and say which
 release to use.
 
@@ -17,5 +17,5 @@ The tests: `context_test` (what the parser accepts and refuses, with positions),
 ## Versions
 
 `VERSION` and `eider.toml` hold this package's version (semver). Before 1.0 its MAJOR.MINOR
-follows the Eider toolchain it goes with (`eider = "0.12"`) and its PATCH is its own;
+follows the Eider toolchain it goes with (`eider = "0.13"`) and its PATCH is its own;
 `CHANGELOG.md` lists the changes.
